@@ -1,0 +1,40 @@
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Large downloaded runtime assets and generated release packages
+models/
+runtime/
+logs/
+shots/
+release/
+dist/
+build/
+node_modules/
+
+# Local database, personal data, backups, certificates and generated caches
+app.db
+data/app.db
+data/*.bak*
+data/certs/
+data/tts_cache/
+*.wav
+data/*_cache.json
+data/config.local.json
+data/metrics.json
+data/validation.json
+*.log
+*.sqlite
+*.sqlite3
+
+# WeChat developer local private configuration
+miniprogram/project.private.config.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

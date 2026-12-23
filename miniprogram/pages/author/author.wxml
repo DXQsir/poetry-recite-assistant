@@ -1,0 +1,79 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在找这位诗人…</view>
+
+  <view wx:elif="{{error}}" class="card">
+    <view class="small muted">{{error}}</view>
+  </view>
+
+  <block wx:elif="{{author}}">
+    <view class="card author-hero">
+      <view class="author-avatar">{{author.name[0]}}</view>
+      <view class="grow">
+        <view class="poem-title big">{{author.name}}</view>
+        <view class="poem-sub">{{author.dynasty}}{{author.title ? ' · ' + author.title : ''}}{{isUserProfile ? '' : (total ? ' · 存录 ' + total + ' 篇' : '')}}</view>
+        <view class="row" style="flex-wrap:wrap;gap:10rpx;margin-top:12rpx" wx:if="{{author.alias || author.style_brief}}">
+          <view class="tag violet" wx:if="{{author.alias}}">{{author.alias_label || '字号'}}：{{author.alias}}</view>
+          <view class="tag violet" wx:if="{{author.style_brief}}">风格：{{author.style_brief}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{author.bio}}">
+      <view class="section-title" style="margin-bottom:12rpx">{{isUserProfile ? '诗友简介' : '作者背景'}}</view>
+      <view class="body-text">{{author.bio}}</view>
+    </view>
+
+    <view class="card">
+      <view class="row-between" style="margin-bottom:8rpx">
+        <view class="section-title">TA 的动态</view>
+        <view class="small muted">{{posts.length}} 条 · 可点赞 / 回复</view>
+      </view>
+      <view wx:if="{{!posts.length}}" class="empty">还没有动态</view>
+      <view wx:for="{{posts}}" wx:key="id" class="author-post">
+        <view class="body-text" data-id="{{item.id}}" bindtap="openDetail">{{item.text}}</view>
+        <view wx:if="{{item.quote}}" class="author-quote" data-id="{{item.id}}" bindtap="openDetail">“{{item.quote}}”</view>
+        <view class="row small muted" style="gap:24rpx;margin-top:8rpx">
+          <text>{{item.days}}</text>
+          <text>评论 {{item.replyCount}}</text>
+        </view>
+        <view class="post-acts">
+          <view class="act {{item.liked ? 'on' : ''}}" data-id="{{item.id}}" catchtap="toggleLike">{{item.liked ? '♥' : '♡'}} {{item.likes}}</view>
+          <view class="act" data-id="{{item.id}}" catchtap="openReply">回复</view>
+          <view class="act" data-id="{{item.id}}" catchtap="openDetail">查看详情 ›</view>
+        </view>
+        <view wx:if="{{replyTarget === item.id}}" class="author-reply-box" catchtap="noop">
+          <textarea class="textarea" style="min-height:120rpx" placeholder="回复这条动态…" value="{{replyText}}" bindinput="onReplyInput" maxlength="120" />
+          <view class="row" style="gap:14rpx;margin-top:14rpx">
+            <button class="btn ghost sm grow" catchtap="closeReply">取消</button>
+            <button class="btn accent sm grow" catchtap="sendReply" loading="{{sending}}" disabled="{{sending}}">发送</button>
+          </view>
+        </view>
+        <view wx:if="{{item.replies.length}}" class="author-replies">
+          <view class="reply" wx:for="{{item.replies}}" wx:for-item="r" wx:key="index">
+            <text class="reply-who">{{r.who}}</text><text class="author-badge" wx:if="{{r.isAuthor}}">作者</text>：{{r.text}}
+          </view>
+          <view wx:if="{{item.replyCount > item.replies.length}}" class="reply-more" data-id="{{item.id}}" catchtap="openDetail">查看全部 {{item.replyCount}} 条评论 ›</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{!isUserProfile}}">
+      <view class="row-between" style="margin-bottom:8rpx">
+        <view class="section-title">收录作品</view>
+        <view class="small muted">{{total}} 篇</view>
+      </view>
+      <view wx:if="{{!works.length}}" class="empty">暂未收录</view>
+      <view wx:for="{{works}}" wx:key="id" class="list-row" data-id="{{item.id}}" bindtap="openPoem">
+        <view class="grow">
+          <view class="poem-title ellipsis">{{item.title}}</view>
+          <view class="poem-sub">{{item.dynasty}}</view>
+        </view>
+        <view class="small muted">›</view>
+      </view>
+    </view>
+  </block>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

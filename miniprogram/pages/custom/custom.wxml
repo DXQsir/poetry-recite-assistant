@@ -1,0 +1,62 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page custom-page" bindtap="onPageTap">
+  <view class="c-hero">
+    <view class="row-between">
+      <view class="grow c-hero-text">
+        <view class="h1">我的自背篇目</view>
+        <view class="small muted">粘贴 / 语音 / 拍照 / 文件，都能识别添加</view>
+      </view>
+      <view class="btn accent sm c-add-btn" bindtap="openAdd">＋ 添加</view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading">正在整理自背篇目…</view>
+  <view wx:elif="{{!items.length}}" class="card c-empty">
+    <view class="c-empty-icon">📜</view>
+    <view class="c-empty-title">还没有自背篇目</view>
+    <view class="small muted">点右上角「＋ 添加」，可以粘贴文字、语音输入、拍照识别，或上传 txt / Word / PDF / 图片自动识别文字。</view>
+    <button class="btn accent block" style="margin-top:24rpx" bindtap="openAdd">＋ 添加自背篇目</button>
+  </view>
+  <block wx:else>
+    <view class="card c-item" wx:for="{{items}}" wx:key="id">
+      <view class="c-item-main">
+        <view class="c-item-title">{{item.title}}</view>
+        <view class="small muted">{{item.metaText}}</view>
+      </view>
+      <view class="c-item-preview">{{item.preview}}</view>
+      <view class="c-item-acts">
+        <view class="btn accent sm" data-poem-id="{{item.poem_id}}" bindtap="recite">开始背诵</view>
+        <view class="btn ghost sm" data-id="{{item.id}}" bindtap="openEdit">编辑</view>
+        <view class="btn ghost sm c-del" data-id="{{item.id}}" bindtap="deleteCustom">删除</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 添加 / 编辑弹层 -->
+  <view class="mask" wx:if="{{showEditor}}" bindtap="closeEditor">
+    <view class="sheet c-sheet" catchtap="noop">
+      <view class="row-between" style="margin-bottom:12rpx">
+        <view class="sheet-title" style="margin:0">{{editingId ? '编辑自背篇目' : '添加自背篇目'}}</view>
+        <view class="small muted" bindtap="closeEditor">关闭</view>
+      </view>
+      <view class="small muted c-tip">粘贴文字、语音说一遍、拍张书页照片，或上传 txt / Word / PDF / 图片自动识别，识别后可以先校对再保存。</view>
+      <input class="input" placeholder="标题（可不填，默认取正文第一句）" value="{{title}}" bindinput="onTitle" maxlength="30" />
+      <input class="input" style="margin-top:14rpx" placeholder="作者 / 出处（可不填）" value="{{author}}" bindinput="onAuthor" maxlength="20" />
+      <textarea class="textarea c-textarea" placeholder="在这里粘贴或输入要背诵的正文…" value="{{content}}" bindinput="onContent" maxlength="5000" />
+      <view class="c-tools">
+        <view class="chip" bindtap="pasteContent">📋 粘贴</view>
+        <view class="chip {{recording ? 'on' : ''}}" bindtap="voiceInput">{{recording ? '⏹ 停止并识别' : '🎙️ 语音输入'}}</view>
+        <view class="chip" bindtap="choosePhoto">📷 拍照识别</view>
+        <view class="chip" bindtap="chooseFile">📄 上传文件</view>
+      </view>
+      <view class="small muted c-status">{{recognizing ? '正在识别，请稍候…' : status}}</view>
+      <view class="row" style="gap:16rpx;margin-top:20rpx">
+        <button class="btn ghost grow" bindtap="closeEditor">取消</button>
+        <button class="btn accent grow" bindtap="saveCustom" disabled="{{saving}}">{{saving ? '保存中…' : (editingId ? '保存修改' : '保存篇目')}}</button>
+      </view>
+    </view>
+  </view>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

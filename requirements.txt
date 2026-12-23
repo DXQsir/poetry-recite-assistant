@@ -1,0 +1,17 @@
+pypinyin==0.55.0
+pillow==13.0.0
+pymupdf==1.28.2
+pypdf==7.4.1
+
+# 语音识别 / 朗读（本地离线）：sherpa-onnx 1.11.5 官方 win-x64 完整版预编译动态库（含 ASR+TTS）放在
+#              runtime/sherpa-onnx-v1.11.5/lib/；识别模型 Paraformer-zh-small（int8）在 models/paraformer-zh-small/，
+#              朗读模型 Matcha-TTS zh-baker 在 models/matcha-icefall-zh-baker/、声码器 models/vocos-22khz-univ.onnx，
+#              都不走 pip 安装（项目使用 Python 3.15，sherpa-onnx 1.11.5 暂无对应 wheel，
+#              core/sherpa_asr.py 与 core/sherpa_tts.py 用 ctypes 调 C API）。
+#              换机器后执行 .venv\Scripts\python.exe scripts\fetch_asr_model.py 与 scripts\fetch_tts_model.py 一次性下载（合计约 310 MB）。
+
+# 可选：仅在重新构建语料（scripts/build_corpus.py）时需要
+opencc-python-reimplemented==0.1.7
+
+# 可选：仅在网页端冒烟测试（scripts/web_smoke.py）时需要
+playwright==1.65.3

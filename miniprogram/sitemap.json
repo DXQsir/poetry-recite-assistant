@@ -1,0 +1,9 @@
+{
+  "desc": "诗诵小检小程序 sitemap",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

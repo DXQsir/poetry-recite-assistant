@@ -1,0 +1,75 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page chat" bindtap="onPageTap">
+  <view class="row-between qa-top">
+    <view>
+      <view class="h1">问答</view>
+      <view class="small muted">诗库优先检索 · 大模型可选兜底</view>
+    </view>
+    <view class="tag sky">{{llmLabel}}</view>
+  </view>
+
+  <scroll-view scroll-y class="chat-scroll" scroll-into-view="{{scrollTo}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
+    <view class="chat-list-inner {{messages.length > 1 ? 'chatting' : ''}}">
+      <view wx:for="{{messages}}" wx:key="index" id="m{{index}}" class="bubble-row {{item.role === 'me' ? 'me' : ''}}">
+        <view class="bubble">
+          <view class="bubble-text">{{item.text}}</view>
+
+          <view wx:if="{{item.refTitle || item.refAuthorOnly}}" class="ref-card" data-id="{{item.refPoemId}}" data-author="{{item.refAuthor}}" bindtap="openRef">
+            <view class="ref-title">{{item.refTitle || item.refAuthor}}</view>
+            <view class="ref-sub">{{item.refTitle ? item.refAuthor : '查看作者'}} ›</view>
+          </view>
+
+          <view class="note" wx:if="{{item.note}}">{{item.note}}</view>
+          <view class="engine">{{item.engineLabel}}{{item.source ? ' · ' + item.source : ''}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{sending}}" class="bubble-row thinking-row" id="thinking">
+        <view class="bubble thinking-bubble">
+          <view class="typing-dots"><text class="dot">●</text><text class="dot">●</text><text class="dot">●</text></view>
+          <text class="thinking-text">{{waitText || '正在组织回答，大模型可能需要几秒，请稍候…'}}</text>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="chat-dock">
+    <view class="suggest-wrap {{messages.length > 1 ? 'after-chat' : ''}}">
+      <view class="row-between suggest-head">
+        <text class="suggest-title">{{messages.length > 1 ? '✨ 还想问点什么' : '✨ 试试这样问'}}</text>
+        <text class="shuffle-link" bindtap="shuffleStarters">换一批 ↻</text>
+      </view>
+      <view class="suggest-tip" wx:if="{{messages.length > 1}}">没点过的推荐还在这里，也可以「换一批」找新的</view>
+      <scroll-view scroll-x class="suggest-scroll" enhanced show-scrollbar="{{false}}">
+        <view class="suggest-inner">
+          <view class="suggest-chip {{lastAsked === item ? 'asked' : ''}}" wx:for="{{starters}}" wx:key="index" data-q="{{item}}" bindtap="sendStarter">{{item}}<text class="sug-asked" wx:if="{{lastAsked === item}}">已问</text></view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="qa-guide" wx:if="{{messages.length <= 1}}">
+        <view class="qa-guide-title">问答能做什么</view>
+        <view class="qa-guide-card">
+          <view class="gi">典</view>
+          <view class="qa-guide-info"><view class="qa-guide-name">诗库速答</view><view class="qa-guide-desc">情感、翻译、创作背景、赏析、字词注音，诗库有答案时秒回并标出处。</view></view>
+        </view>
+        <view class="qa-guide-card">
+          <view class="gi">智</view>
+          <view class="qa-guide-info"><view class="qa-guide-name">大模型兜底</view><view class="qa-guide-desc">推荐同主题诗篇、比较诗人风格、追问细节，由大模型补充完整回答。</view></view>
+        </view>
+        <view class="qa-guide-card">
+          <view class="gi">问</view>
+          <view class="qa-guide-info"><view class="qa-guide-name">提问小窍门</view><view class="qa-guide-desc">带上篇名或作者更好命中，如「《春望》的情感」「推荐几首写乡愁的诗」。</view></view>
+        </view>
+        <view class="qa-guide-tags">
+          <text class="qa-guide-tag">情感赏析</text><text class="qa-guide-tag">全文翻译</text><text class="qa-guide-tag">创作背景</text><text class="qa-guide-tag">字词注音</text><text class="qa-guide-tag">作者朝代</text><text class="qa-guide-tag">背诵方法</text>
+        </view>
+      </view>
+    <view class="chat-bar-inner">
+      <input class="input" placeholder="问点什么，比如《静夜思》的情感" value="{{input}}" bindinput="onInput" confirm-type="send" bindconfirm="send" />
+      <button class="btn accent send-btn" bindtap="send" disabled="{{sending}}">{{sending ? '思考中' : '发送'}}</button>
+    </view>
+  </view>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

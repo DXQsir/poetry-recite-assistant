@@ -1,0 +1,397 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在整理…</view>
+
+  <view wx:elif="{{error}}" class="card">
+    <view class="small muted">{{error}}</view>
+  </view>
+
+  <block wx:else>
+    <!-- 昵称 + 轻量概览（紧凑，把「近 7 天背诵」让到第一张内容卡） -->
+    <view class="card mine-top">
+      <view class="row-between mine-head">
+        <view class="row grow mine-head-main">
+          <view class="avatar big">{{initial}}</view>
+          <view class="grow mine-head-text">
+            <view class="row mine-nick-line">
+              <view class="nick ellipsis">{{nick}}</view>
+              <view class="streak-pill" wx:if="{{stats.streak_days}}">🔥 连续 {{stats.streak_days}} 天</view>
+            </view>
+            <view class="small muted mine-head-sub">累计练习 {{stats.total_attempts || 0}} 次 · 共背 {{stats.study_days || 0}} 天 · 今日 {{stats.today_count || 0}} 次</view>
+          </view>
+        </view>
+        <view class="btn ghost sm mine-nick-btn" bindtap="openNick">改昵称</view>
+      </view>
+      <view class="mine-chips">
+        <view class="mine-chip">🎙️ 语音 {{stats.voice_count || 0}}</view>
+        <view class="mine-chip">✍️ 默写 {{stats.text_count || 0}}</view>
+        <view class="mine-chip">🧩 挖空 {{stats.blank_count || 0}}</view>
+        <view class="mine-chip">⭐ 平均 {{stats.avg_all || 0}} 分</view>
+      </view>
+      <view class="mine-shortcuts">
+        <view class="mine-shortcut" bindtap="openGames">🎲 小玩法</view>
+        <view class="mine-shortcut" bindtap="openCustom">📜 自背篇目</view>
+        <view class="mine-shortcut" bindtap="goRecite">📖 去背诵</view>
+      </view>
+    </view>
+
+    <!-- 互动设置：滑动轨迹 / 点击特效 开关 -->
+    <view class="card fx-card">
+      <view class="section-title">互动设置</view>
+      <view class="fx-row">
+        <view class="grow">
+          <view class="fx-name">滑动轨迹</view>
+          <view class="small muted">页面右侧显示阅读进度轨迹</view>
+        </view>
+        <switch checked="{{fxRail}}" bindchange="onFxRailChange" color="#7c5cff" />
+      </view>
+      <view class="fx-row">
+        <view class="grow">
+          <view class="fx-name">点击特效</view>
+          <view class="small muted">点击页面时出现水波纹反馈</view>
+        </view>
+        <switch checked="{{fxTap}}" bindchange="onFxTapChange" color="#7c5cff" />
+      </view>
+    </view>
+
+    <!-- 我的诗单列表 -->
+    <view class="card mine-queue-card">
+      <view class="row-between">
+        <view class="section-title" style="margin:0">我的诗单 <text class="fold-count">{{poemQueueTotal}} 篇</text></view>
+        <view class="small queue-manage" bindtap="openQueueManage">管理全部 ›</view>
+      </view>
+      <scroll-view scroll-y class="mine-queue-scroll" wx:if="{{poemQueue.length}}">
+        <view wx:for="{{poemQueue}}" wx:key="id" class="mine-queue-row" data-id="{{item.id}}" bindtap="openQueuePoem">
+          <text class="q-idx">{{index + 1}}</text>
+          <view class="grow">
+            <view class="q-title ellipsis">{{item.title}}</view>
+            <view class="q-sub">{{item.author}} · {{item.dynasty}}</view>
+          </view>
+          <text class="q-go">背诵 ›</text>
+        </view>
+      </scroll-view>
+      <view wx:else class="small muted" style="padding:14rpx 0">诗单还是空的，去背诵页把喜欢的诗文加入诗单吧。</view>
+    </view>
+
+    <!-- 1. 近 7 天背诵 -->
+    <view class="card">
+      <view class="row-between">
+        <view class="section-title">近 7 天背诵</view>
+        <view class="small muted">柱高为练习次数</view>
+      </view>
+      <view class="activity-chart">
+        <view class="act-day" wx:for="{{activity}}" wx:key="date">
+          <view class="act-count">{{item.count ? item.count : ''}}</view>
+          <view class="act-bar-wrap"><view class="act-bar {{item.count ? 'on' : ''}}" style="height:{{item.h}}rpx"></view></view>
+          <view class="act-label">{{item.label}}</view>
+        </view>
+      </view>
+      <view class="act-foot">
+        <text>🎙️ 语音累计 {{voiceTimeText}}</text>
+        <text>✍️ 默写累计 {{textTimeText}}</text>
+      </view>
+    </view>
+
+    <!-- 2. 我创建的计划 -->
+    <view class="card plan-card fold-card">
+      <view class="row-between fold-head" data-key="plan" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我创建的计划 <text class="fold-count">{{plans.length}} 个</text></view>
+        <view class="fold-btn">{{fold.plan ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.plan}}">
+        <view class="row-between plan-head-row">
+          <view class="small muted grow plan-head-tip">自己定目标和期限，完成后可标记，随时回看进度。</view>
+          <view class="btn accent sm plan-new-btn" catchtap="openPlan">＋ 新建计划</view>
+        </view>
+        <view wx:if="{{!plans.length}}" class="empty">还没有计划，点「新建计划」定个小目标吧</view>
+        <view wx:for="{{plans}}" wx:key="id" class="plan-item {{item.done ? 'done' : ''}} {{item.expireCls}}">
+          <view class="row-between plan-item-head">
+            <view class="plan-title ellipsis grow">{{item.title}}</view>
+            <view class="plan-state {{item.done ? 'done' : ''}}">{{item.deadlineText}}</view>
+          </view>
+          <view class="plan-progress">
+            <view class="plan-bar"><view class="plan-bar-in" style="width:{{item.percent}}%"></view></view>
+            <text class="plan-percent">{{item.percent}}%</text>
+          </view>
+          <view class="small muted">{{item.metaText}}</view>
+          <view class="small muted" wx:if="{{item.note}}">备注：{{item.note}}</view>
+          <view class="plan-acts">
+            <view class="btn ghost sm" data-id="{{item.id}}" bindtap="openPlan">编辑</view>
+            <view class="btn {{item.done ? 'ghost' : 'accent'}} sm" data-id="{{item.id}}" bindtap="togglePlanDone">{{item.done ? '恢复进行中' : '标记完成'}}</view>
+            <view class="btn ghost sm danger-btn" data-id="{{item.id}}" bindtap="deletePlan">删除</view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 3. 我获得的成就 -->
+    <view class="card ach-card fold-card">
+      <view class="row-between fold-head" data-key="ach" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我获得的成就 <text class="fold-count">已解锁 {{achEarned}} / {{achTotal}} 枚</text></view>
+        <view class="fold-btn">{{fold.ach ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.ach}}">
+        <scroll-view class="ach-tabs" scroll-x enable-flex>
+          <view class="chip ach-tab {{achGroup === item ? 'on' : ''}}" wx:for="{{achGroups}}" wx:key="*this" data-group="{{item}}" bindtap="toggleAchGroup">{{item}}</view>
+        </scroll-view>
+        <view class="ach-grid">
+          <view class="medal {{item.earned ? 'earned' : 'locked'}}" wx:for="{{achItems}}" wx:key="key">
+            <view class="medal-icon">{{item.icon || '🏅'}}</view>
+            <view class="medal-name">{{item.name}}</view>
+            <view class="medal-desc">{{item.text}}</view>
+            <view wx:if="{{item.earned}}" class="medal-state earned">已获得</view>
+            <block wx:else>
+              <view class="medal-prog"><view class="medal-prog-in" style="width:{{item.percent}}%"></view></view>
+              <view class="medal-state">{{item.curText}}</view>
+            </block>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 4. 我收藏的诗文（可自选批量取消收藏） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="poem" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我收藏的诗文 <text class="fold-count">{{favorites.length}} 篇</text></view>
+        <view class="fold-btn">{{fold.poem ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.poem}}">
+        <view class="sec-actions">
+          <view class="mini-act {{selKey === 'poem' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="poem">{{selKey === 'poem' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'poem'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'poem'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '取消收藏 ' + selCount : '取消收藏'}}</view>
+          <view class="mini-act ghost" bindtap="goRecite">去诗库加收藏 ›</view>
+        </view>
+        <view wx:if="{{!favorites.length}}" class="empty">还没有收藏古诗文，去诗库点个星</view>
+        <view wx:for="{{favorites}}" wx:key="id" class="list-row {{selKey === 'poem' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" data-index="{{index}}" bindtap="onFavTap">
+          <view wx:if="{{selKey === 'poem'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="poem-title ellipsis">{{item.title}}</view>
+            <view class="poem-sub">{{item.dynasty}} · {{item.author}}</view>
+          </view>
+          <block wx:if="{{selKey !== 'poem'}}">
+            <view class="btn ghost sm" data-index="{{index}}" catchtap="removePoemFav">移除</view>
+            <view class="btn ghost sm" data-id="{{item.id}}" catchtap="recite">背</view>
+          </block>
+        </view>
+      </block>
+    </view>
+
+    <!-- 5. 我收藏的诗句（可自选批量取消收藏） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="line" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我收藏的诗句 <text class="fold-count">{{lineFavorites.length}} 句</text></view>
+        <view class="fold-btn">{{fold.line ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.line}}">
+        <view class="sec-actions">
+          <view class="mini-act {{selKey === 'line' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="line">{{selKey === 'line' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'line'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'line'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '取消收藏 ' + selCount : '取消收藏'}}</view>
+        </view>
+        <view wx:if="{{!lineFavorites.length}}" class="empty">还没有收藏诗句，去详情页点每句末尾的 ☆ 摘抄下来</view>
+        <view wx:for="{{lineFavorites}}" wx:key="key" class="quote-fav-row {{selKey === 'line' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-id="{{item.poem_id}}" data-index="{{index}}" bindtap="onLineFavTap">
+          <view wx:if="{{selKey === 'line'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="quote-fav-text">“{{item.text}}”</view>
+            <view class="quote-fav-meta">{{item.poem_author}} · 《{{item.poem_title}}》</view>
+          </view>
+          <view wx:if="{{selKey !== 'line'}}" class="btn ghost sm" data-index="{{index}}" catchtap="removeLineFav">移除</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 6. 我添加的诗文（自建自背篇目，可自选批量删除） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="custom" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我添加的诗文 <text class="fold-count">{{customPoems.length}} 篇</text></view>
+        <view class="fold-btn">{{fold.custom ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.custom}}">
+        <view class="sec-actions">
+          <view class="mini-act primary" catchtap="openCustomAdd">＋ 添加</view>
+          <view class="mini-act {{selKey === 'custom' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="custom">{{selKey === 'custom' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'custom'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'custom'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '删除所选 ' + selCount : '删除所选'}}</view>
+        </view>
+        <view wx:if="{{!customPoems.length}}" class="empty">还没有自背篇目，点「＋ 添加」贴一段想背的诗文吧</view>
+        <view wx:for="{{customPoems}}" wx:key="key" class="list-row {{selKey === 'custom' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-pid="{{item.poem_id}}" data-id="{{item.id}}" data-index="{{index}}" bindtap="onCustomTap">
+          <view wx:if="{{selKey === 'custom'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="poem-title ellipsis">{{item.title}}</view>
+            <view class="poem-sub">{{item.subText}}</view>
+          </view>
+          <block wx:if="{{selKey !== 'custom'}}">
+            <view class="btn ghost sm" data-id="{{item.poem_id}}" catchtap="recite">背</view>
+            <view class="btn ghost sm" data-id="{{item.id}}" catchtap="removeCustomPoem">删除</view>
+          </block>
+        </view>
+      </block>
+    </view>
+
+    <!-- 7. 我收藏的名言（可自选批量取消收藏） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="quote" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我收藏的名言 <text class="fold-count">{{quoteFavorites.length}} 句</text></view>
+        <view class="fold-btn">{{fold.quote ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.quote}}">
+        <view class="sec-actions">
+          <view class="mini-act {{selKey === 'quote' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="quote">{{selKey === 'quote' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'quote'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'quote'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '取消收藏 ' + selCount : '取消收藏'}}</view>
+        </view>
+        <view wx:if="{{!quoteFavorites.length}}" class="empty">还没有收藏名言，去背诵页的诗句栏点「星标收藏」</view>
+        <view wx:for="{{quoteFavorites}}" wx:key="key" class="quote-fav-row {{selKey === 'quote' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-index="{{index}}" bindtap="onQuoteFavTap">
+          <view wx:if="{{selKey === 'quote'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="quote-fav-text">“{{item.q}}”</view>
+            <view class="quote-fav-meta">{{item.author}}{{item.title ? ' · 《' + item.title + '》' : ''}}</view>
+          </view>
+          <view wx:if="{{selKey !== 'quote'}}" class="btn ghost sm" data-index="{{index}}" catchtap="removeQuoteFav">移除</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 8. 我添加的名言（可自选批量删除） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="myquote" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我添加的名言 <text class="fold-count">{{myQuotes.length}} 条</text></view>
+        <view class="fold-btn">{{fold.myquote ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.myquote}}">
+        <view class="sec-actions">
+          <view class="mini-act primary" catchtap="goRecite">＋ 添加</view>
+          <view class="mini-act {{selKey === 'myquote' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="myquote">{{selKey === 'myquote' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'myquote'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'myquote'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '删除所选 ' + selCount : '删除所选'}}</view>
+        </view>
+        <view wx:if="{{!myQuotes.length}}" class="empty">还没有自己添加的名言，去背诵页名言栏点「＋ 添加」写一句吧</view>
+        <view wx:for="{{myQuotes}}" wx:key="key" class="quote-fav-row {{selKey === 'myquote' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" data-index="{{index}}" bindtap="onMyQuoteTap">
+          <view wx:if="{{selKey === 'myquote'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="quote-fav-text">“{{item.text}}”</view>
+            <view class="quote-fav-meta">{{item.meta}}</view>
+          </view>
+          <view wx:if="{{selKey !== 'myquote'}}" class="btn ghost sm" data-id="{{item.id}}" catchtap="removeMyQuote">删除</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 9. 我发布的动态（可自选批量删除） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="post" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我发布的动态 <text class="fold-count">{{myPosts.length}} 条</text></view>
+        <view class="fold-btn">{{fold.post ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.post}}">
+        <view class="sec-actions">
+          <view class="mini-act primary" catchtap="goCircle">＋ 去发布</view>
+          <view class="mini-act {{selKey === 'post' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="post">{{selKey === 'post' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'post'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'post'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '删除所选 ' + selCount : '删除所选'}}</view>
+        </view>
+        <view wx:if="{{!myPosts.length}}" class="empty">还没有发布过动态，去「动态」写两句背诵感受吧</view>
+        <view wx:for="{{myPosts}}" wx:key="key" class="my-post-row {{selKey === 'post' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-id="{{item.id}}" data-index="{{index}}" bindtap="onPostTap">
+          <view wx:if="{{selKey === 'post'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="my-post-text">{{item.excerpt}}</view>
+            <view class="my-post-meta">{{item.timeText || '刚刚'}} · {{item.likeText}} · {{item.replyText}}</view>
+          </view>
+          <view wx:if="{{selKey !== 'post'}}" class="btn ghost sm" data-id="{{item.id}}" catchtap="removePost">删除</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 10. 我背诵的记录（可自选批量删除） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="records" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我背诵的记录 <text class="fold-count">{{records.length}} 条</text></view>
+        <view class="fold-btn">{{fold.records ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.records}}">
+        <view class="sec-actions">
+          <view class="mini-act {{selKey === 'records' ? 'on' : ''}}" catchtap="toggleSectionSel" data-key="records">{{selKey === 'records' ? '✓ 完成' : '☑ 自选'}}</view>
+          <view wx:if="{{selKey === 'records'}}" class="mini-act" catchtap="selectAllInSection">{{selAll ? '取消全选' : '全选'}}</view>
+          <view wx:if="{{selKey === 'records'}}" class="mini-act danger {{selCount ? '' : 'disabled'}}" catchtap="batchRemoveSelected">{{selCount ? '删除所选 ' + selCount : '删除所选'}}</view>
+          <view class="mini-act ghost danger-text" catchtap="clearRecords">清空全部</view>
+        </view>
+        <view wx:if="{{!records.length}}" class="empty">还没有记录，去背一篇</view>
+        <view wx:for="{{records}}" wx:key="key" class="list-row rec-row {{selKey === 'records' ? 'selecting' : ''}} {{item.checked ? 'checked' : ''}}" data-id="{{item.poem_id}}" data-index="{{index}}" bindtap="onRecordTap">
+          <view wx:if="{{selKey === 'records'}}" class="sel-dot {{item.checked ? 'on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="grow">
+            <view class="poem-title ellipsis">{{item.title}}</view>
+            <view class="poem-sub">{{item.metaText}}</view>
+          </view>
+          <view class="dur">{{item.scoreText}}</view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 11. 系统评测（最后） -->
+    <view class="card fold-card">
+      <view class="row-between fold-head" data-key="metrics" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">系统评测 <text class="fold-count">3 项指标</text></view>
+        <view class="fold-btn">{{fold.metrics ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.metrics}}">
+        <view class="metric">
+          <text>字级纠错宏平均 F1</text>
+          <text class="metric-val">{{metrics.f1}}</text>
+        </view>
+        <view class="bar"><view class="bar-in" style="width:{{metrics.f1 * 100}}%"></view></view>
+        <view class="metric">
+          <text>问答准确率</text>
+          <text class="metric-val">{{metrics.qa}}</text>
+        </view>
+        <view class="bar"><view class="bar-in" style="width:{{metrics.qa * 100}}%"></view></view>
+        <view class="metric">
+          <text>语音同音容错通过率</text>
+          <text class="metric-val">{{metrics.voice}}</text>
+        </view>
+        <view class="bar"><view class="bar-in" style="width:{{metrics.voice * 100}}%"></view></view>
+      </block>
+    </view>
+  </block>
+
+  <!-- 新建 / 编辑背诵计划 -->
+  <view class="mask" wx:if="{{showPlan}}" bindtap="closePlan">
+    <view class="sheet plan-sheet" catchtap="noop">
+      <view class="sheet-title">{{planForm.id ? '编辑背诵计划' : '新建背诵计划'}}</view>
+      <input class="input" placeholder="计划名称，如：一周背完唐诗五首" value="{{planForm.title}}" bindinput="onPlanTitle" maxlength="30" />
+      <view class="plan-form-row">
+        <text class="plan-form-label">目标篇数</text>
+        <input class="input plan-target" type="number" value="{{planForm.target}}" bindinput="onPlanTarget" maxlength="3" />
+      </view>
+      <view class="plan-form-row">
+        <text class="plan-form-label">截止日期</text>
+        <picker mode="date" value="{{planForm.deadline}}" bindchange="onPlanDate">
+          <view class="plan-date-box">{{planForm.deadline || '选择日期（可不填）'}}</view>
+        </picker>
+        <text class="plan-clear-date" wx:if="{{planForm.deadline}}" bindtap="clearPlanDate">清除</text>
+      </view>
+      <input class="input" placeholder="备注（可不填，最多 60 字）" value="{{planForm.note}}" bindinput="onPlanNote" maxlength="60" />
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closePlan">取消</button>
+        <button class="btn accent grow" bindtap="savePlan" disabled="{{planSaving}}">{{planForm.id ? '保存修改' : '创建计划'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 改昵称 -->
+  <view class="mask" wx:if="{{showNick}}" bindtap="closeNick">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">改个昵称</view>
+      <input class="input" placeholder="最多 12 个字" value="{{nickDraft}}" bindinput="onNickInput" maxlength="12" />
+      <view class="small muted" style="margin-top:10rpx">保存后，你之前发过的动态与回复会一起换成新昵称。</view>
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closeNick">取消</button>
+        <button class="btn accent grow" bindtap="saveNick">保存</button>
+      </view>
+    </view>
+  </view>
+
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

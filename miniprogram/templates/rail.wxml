@@ -1,0 +1,8 @@
+<template name="scrollRail">
+  <view class="scroll-rail {{railOn ? 'on' : ''}} {{railEnd ? 'end' : ''}}" wx:if="{{railShow}}">
+    <view class="sr-track">
+      <view class="sr-thumb" style="top:{{railPct}}%"></view>
+    </view>
+    <text class="sr-pct">{{railPct}}%</text>
+  </view>
+</template>

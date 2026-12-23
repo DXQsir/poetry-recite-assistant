@@ -1,0 +1,68 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page post-page" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在展开这条动态…</view>
+
+  <view wx:elif="{{error}}" class="card">
+    <view class="small muted">{{error}}</view>
+  </view>
+
+  <block wx:elif="{{post}}">
+    <view class="card">
+      <view class="row-between">
+        <view class="row" data-type="{{post.authorType}}" bindtap="openAuthor">
+          <view class="avatar {{post.modern ? 'modern' : ''}}">{{post.initial}}</view>
+          <view style="margin-left:14rpx">
+            <view class="small">{{post.author}}<text class="small muted" wx:if="{{!post.modern && post.author !== '我'}}"> ›</text><text class="tag modern" wx:if="{{post.modern}}">当代网友</text></view>
+            <view class="small muted">{{post.era}} · {{post.days}}<text wx:if="{{post.kind === 'persona'}}"> · 自述</text><text wx:elif="{{post.kind === 'modern'}}"> · 原创古诗</text></view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{post.poemTitle}}" class="poem-title-line">{{post.modern ? '《' + post.poemTitle + '》' : '《' + post.poemTitle + '》'}}</view>
+      <view class="post-detail-text">{{post.text}}</view>
+      <view wx:if="{{post.quote}}" class="quote-block">{{post.quote}}</view>
+
+      <view class="row post-acts">
+        <view class="act {{post.liked ? 'on' : ''}}" bindtap="toggleLike">{{post.liked ? '♥' : '♡'}} 赞 {{post.likes}}</view>
+        <view class="act" bindtap="openReply">回复 {{post.replyCount}}</view>
+        <view class="act" wx:if="{{post.poemId}}" bindtap="openPoem">看诗文</view>
+        <view class="act edit-act" wx:if="{{post.isUser}}" bindtap="openEdit">编辑</view>
+        <view class="act danger-act" wx:if="{{post.isUser}}" bindtap="deletePost">删除</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title" style="margin-bottom:12rpx">全部评论（{{post.replyCount}}）</view>
+      <view wx:if="{{!post.replies.length}}" class="empty">还没有评论，来写第一条吧</view>
+      <view class="comment" wx:for="{{post.replies}}" wx:key="index">
+        <view class="comment-who">
+          <text class="reply-who">{{item.who}}</text>
+          <text class="author-badge" wx:if="{{item.isAuthor}}">作者</text>
+          <text class="me-badge" wx:elif="{{item.mine}}">我</text>
+        </view>
+        <view class="comment-text">{{item.text}}</view>
+      </view>
+    </view>
+
+    <view class="card reply-panel" wx:if="{{showReply}}">
+      <view class="section-title" style="margin-bottom:12rpx">回复这条动态</view>
+      <textarea class="textarea" style="min-height:150rpx" placeholder="写一句…" value="{{replyText}}" bindinput="onReplyInput" maxlength="120" />
+      <view class="row" style="gap:16rpx;margin-top:20rpx">
+        <button class="btn ghost grow" bindtap="closeReply">取消</button>
+        <button class="btn accent grow" bindtap="sendReply" loading="{{sending}}" disabled="{{sending}}">发送</button>
+      </view>
+    </view>
+
+    <view class="card reply-panel" wx:if="{{showEdit}}">
+      <view class="section-title" style="margin-bottom:12rpx">编辑动态</view>
+      <textarea class="textarea" style="min-height:180rpx" placeholder="修改这条动态…" value="{{editText}}" bindinput="onEditInput" maxlength="300" />
+      <view class="row" style="gap:16rpx;margin-top:20rpx">
+        <button class="btn ghost grow" bindtap="closeEdit">取消</button>
+        <button class="btn accent grow" bindtap="saveEdit" loading="{{editSaving}}" disabled="{{editSaving}}">保存修改</button>
+      </view>
+    </view>
+  </block>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

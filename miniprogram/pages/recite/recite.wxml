@@ -1,0 +1,487 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page recite-page {{stealth ? 'stealth' : ''}}" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在展开诗卷…</view>
+
+  <view wx:elif="{{error}}" class="card error-card">
+    <view class="section-title">没有连上本地服务</view>
+    <view class="small muted">当前服务地址：{{serverUrl || '未设置'}}</view>
+    <view class="net-warn" wx:if="{{subnetMismatch}}">手机 IP（{{localIp}}）与电脑地址（{{serverHost}}）不在同一网段，无法互访。如果电脑连的是这台手机的热点，请确认热点没有开启「AP 隔离」；否则请让手机和电脑连同一个 Wi-Fi，或点「设置服务地址」改成电脑启动窗口显示的局域网地址。</view>
+    <view class="error-tip" wx:elif="{{netType && netType !== 'wifi' && !netSameSubnet}}">当前网络：{{netLabel}}。如果电脑连接的是这台手机的热点，可以正常访问；如果电脑连的是别的 Wi-Fi，请让手机也连同一个 Wi-Fi。</view>
+    <view class="error-tip" wx:if="{{serverBlocked}}">微信拦截了本地 HTTP 地址（域名校验），小程序已自动改走同 IP 的局域网直连端口，但直连也没成功。请确认电脑启动窗口显示「小程序直连端口 8848」、防火墙允许 Python，或点下面「开启调试模式」后重试。{{error ? '（' + error + '）' : ''}}</view>
+    <view class="error-tip" wx:else>① 电脑双击 start_web.bat 并保持窗口开着；② 手机和电脑能互访（同一 Wi-Fi，或电脑连手机热点）；③ 服务地址填电脑启动窗口显示的「局域网」地址，不能填 127.0.0.1。{{error ? '（' + error + '）' : ''}}</view>
+    <view class="divider"></view>
+    <button wx:if="{{serverBlocked}}" class="btn accent block" bindtap="enableDebugAndRetry" loading="{{debugBusy}}" disabled="{{debugBusy}}">开启调试模式</button>
+    <view class="row" style="gap:16rpx;margin-top:16rpx">
+      <button class="btn ghost grow" bindtap="editServer">设置服务地址</button>
+      <button class="btn grow" bindtap="load">重试</button>
+    </view>
+    <view class="small muted" style="margin-top:14rpx">如果仍被拦截：点右上角「···」→「开启调试」，再重新进入小程序。</view>
+  </view>
+
+  <block wx:else>
+    <!-- 名言轮播 -->
+    <view class="quote-box" wx:if="{{quotes.length && !hideMode && !stealth}}">
+      <view class="row">
+        <swiper class="quote-swiper grow" autoplay interval="7000" circular current="{{quoteIndex}}" duration="400" bindchange="onQuoteChange">
+          <swiper-item wx:for="{{quotes}}" wx:key="index">
+            <view class="quote-item">
+              <view class="quote-text">{{item.q}}</view>
+              <view class="quote-meta">—— {{item.author || '佚名'}}{{item.title ? '《' + item.title + '》' : ''}}{{item.mine ? ' · 我添加的' : ''}}</view>
+            </view>
+          </swiper-item>
+        </swiper>
+        <view class="quote-add" bindtap="openQuoteModal">＋添加</view>
+      </view>
+      <view class="quote-ops">
+        <view class="quote-op fav-op {{quotes[quoteIndex].fav ? 'on' : ''}}" bindtap="toggleQuoteFav">{{quotes[quoteIndex].fav ? '★ 已收藏' : '☆ 收藏'}}</view>
+        <view class="quote-ops-right">
+          <view class="quote-op" bindtap="prevQuote">← 上一首</view>
+          <view class="quote-op" bindtap="shuffleQuotes">🎲 换一批</view>
+          <view class="quote-op" bindtap="nextQuote">下一首 →</view>
+          <view class="quote-op" bindtap="viewQuoteOrigin">📖 原文</view>
+          <view class="quote-op edit-op" wx:if="{{quotes[quoteIndex].mine}}" data-index="{{quoteIndex}}" bindtap="editQuote">编辑</view>
+          <view class="quote-op warn" wx:if="{{quotes[quoteIndex].mine}}" data-index="{{quoteIndex}}" bindtap="deleteQuote">删除</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 诗文卡 -->
+    <view class="card" wx:if="{{poem}}">
+      <view class="row-between">
+        <view class="grow">
+          <view class="poem-title">{{poem.title}}<text class="stealth-badge" wx:if="{{stealth}}">专注中 · 原文已隐藏</text></view>
+          <view class="poem-sub" wx:if="{{!stealth}}">{{poem.dynasty}} · <text wx:if="{{poem.custom}}">{{poem.author}}</text><text wx:else class="author-link" bindtap="openAuthor">{{poem.author}} ›</text></view>
+        </view>
+        <view class="poem-acts" wx:if="{{!stealth}}">
+          <view class="fav-btn {{fav ? 'on' : ''}}" wx:if="{{!poem.custom}}" bindtap="toggleFav">{{fav ? '★' : '☆'}}</view>
+          <view class="btn ghost sm" bindtap="nextPoem">换一首</view>
+          <view class="btn ghost sm lucky-mini" bindtap="openLucky">今日诗签</view>
+          <view class="btn ghost sm queue-mini" bindtap="openQueue">📃 诗单列表 {{queue.length}}</view>
+        </view>
+      </view>
+
+      <view class="poem-toolbar" wx:if="{{!stealth}}">
+        <view class="chip {{pinyin ? 'on' : ''}}" bindtap="togglePinyin">注音</view>
+        <view class="chip {{trans ? 'on' : ''}}" bindtap="toggleTrans">翻译</view>
+        <picker mode="selector" range="{{ttsScopes}}" bindchange="onTtsScopeChange"><view class="chip {{ttsPlaying ? 'on' : ''}}">{{ttsPlaying ? '⏹ 停止 ▾' : '🔊 朗读 ▾'}}</view></picker>
+        <picker mode="selector" range="{{hideScopes}}" bindchange="onHideScopeChange"><view class="chip {{hideMode ? 'on' : ''}}">{{hideMode ? '隐藏中 ▾' : '隐藏 ▾'}}</view></picker>
+        <view class="chip plan-chip" bindtap="addToPlan">＋ 加入计划</view>
+        <view class="poem-toolbar-more" wx:if="{{!poem.custom}}" bindtap="openDetail">详情 ›</view>
+      </view>
+
+      <!-- 隐藏模式面板 -->
+      <view class="hide-panel" wx:if="{{hideMode && !stealth}}">
+        <view class="hide-panel-head">
+          <text class="hide-panel-title">隐藏背诵</text>
+          <text class="small muted">{{hideAll ? '已隐藏，点正文可逐个显示' : '点正文里的' + (hidePick === 'para' ? '段落' : '句子') + '可隐藏 / 显示'}}</text>
+        </view>
+        <view class="hide-actions">
+          <view class="chip {{hideAll ? 'on' : ''}}" data-act="all" bindtap="onHideAct">整首隐藏</view>
+          <view class="chip {{!hideAll && hidePick === 'para' ? 'on' : ''}}" data-act="para" bindtap="onHideAct">按段</view>
+          <view class="chip {{!hideAll && hidePick === 'sent' ? 'on' : ''}}" data-act="sent" bindtap="onHideAct">按句</view>
+          <view class="chip" data-act="revealAll" bindtap="onHideAct">全部显示</view>
+          <view class="chip" data-act="exit" bindtap="onHideAct">退出</view>
+        </view>
+      </view>
+
+      <!-- 正文：逐字 / 逐句结构，便于注音、挖空、隐藏与朗读 -->
+      <view class="poem {{pinyin ? 'with-py' : ''}} {{manualBlank && blankUnit === 'char' ? 'manual-pick' : ''}} {{manualBlank && blankUnit === 'sentence' ? 'sentence-pick' : ''}} {{hideMode ? 'hide-on hide-' + hidePick : ''}}" style="margin-top:16rpx" wx:if="{{!stealth}}">
+        <block wx:for="{{viewLines}}" wx:for-item="line" wx:for-index="li" wx:key="no">
+          <view wx:if="{{line.empty}}" style="height:16rpx"></view>
+          <view wx:else class="poem-line {{line.hidden ? 'hidden-para' : ''}}" data-para="{{line.no}}" bindtap="onParaTap">
+            <block wx:if="{{line.hidden}}">
+              <view class="hide-mask para-mask">此段已隐藏 · 点按显示</view>
+            </block>
+            <block wx:else>
+              <view wx:for="{{line.sentences}}" wx:for-item="s" wx:key="key" class="sentence {{s.hidden ? 'hidden-sent' : ''}} {{s.blank ? 'sentence-blank-wrap' : ''}}" data-sidx="{{s.index}}" bindtap="onSentenceTap">
+                <block wx:if="{{s.hidden}}">
+                  <text class="hide-mask sent-mask">· · · 点按显示 · · ·</text>
+                </block>
+                <input
+                  wx:elif="{{s.blank}}"
+                  class="blank-input sentence-blank"
+                  value="{{s.ansKey ? answers[s.ansKey] : ''}}"
+                  data-sidx="{{s.index}}"
+                  placeholder="写下这一句"
+                  bindinput="onSentenceBlankInput"
+                />
+                <block wx:else>
+                  <view wx:for="{{s.chars}}" wx:for-item="c" wx:key="idx" class="ch {{c.blank ? 'blank' : ''}} {{manualBlank && blankUnit === 'char' ? 'pickable' : ''}}" data-pos="{{c.idx}}" bindtap="onCharTap">
+                    <text class="py" wx:if="{{c.py}}">{{c.py}}</text>
+                    <text class="zi">{{c.ch}}</text>
+                    <input
+                      wx:if="{{c.blank}}"
+                      class="blank-input char-blank"
+                      maxlength="1"
+                      value="{{answers[c.idx]}}"
+                      data-pos="{{c.idx}}"
+                      catchtap="noop"
+                      bindinput="onBlankInput"
+                    />
+                  </view>
+                </block>
+              </view>
+            </block>
+          </view>
+          <view wx:if="{{trans && line.trans && !line.hidden && !hideMode}}" class="poem-line trans-line">
+            <text class="trans-text">{{line.trans}}</text>
+          </view>
+        </block>
+        <view wx:if="{{trans && wholeTrans && !hideMode}}" class="poem-line trans-line">
+          <text class="trans-text">{{wholeTrans}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 练习模式 -->
+    <view wx:if="{{poem}}" class="card">
+      <view class="row" style="gap:12rpx">
+        <view class="chip {{mode === 'voice' ? 'on' : ''}}" data-mode="voice" bindtap="switchMode">背诵</view>
+        <view class="chip {{mode === 'text' ? 'on' : ''}}" data-mode="text" bindtap="switchMode">默写</view>
+        <view class="chip {{mode === 'blank' ? 'on' : ''}}" data-mode="blank" bindtap="switchMode">挖空</view>
+      </view>
+
+      <!-- 卡顿提示 -->
+      <view class="hint-bar" wx:if="{{mode !== 'blank' && !stealth}}">
+        <view class="btn ghost sm" bindtap="nextHint">💡 卡住了？给点提示</view>
+        <text class="small muted">{{hintLevel ? '提示 ' + hintLevel + ' / 3' : '背不出时可以点一下'}}</text>
+      </view>
+      <view class="hint-box {{hintShown ? 'on' : ''}}" wx:if="{{hintText && mode !== 'blank'}}">
+        <text class="hint-label">小提示</text>
+        <text class="hint-text">{{hintText}}</text>
+        <view class="hint-close" catchtap="closeHint">收起</view>
+      </view>
+
+      <!-- 语音 -->
+      <block wx:if="{{mode === 'voice'}}">
+        <view class="voice-wrap">
+          <view class="mic {{voiceState === 'running' ? 'on' : (voiceState === 'paused' ? 'paused' : '')}}" bindtap="toggleRecord">
+            <view class="mic-icon">诵</view>
+            <view class="mic-ring" wx:if="{{voiceState === 'running'}}"></view>
+          </view>
+          <view class="voice-hint" wx:if="{{voiceState === 'idle' && !asrReady}}">
+            <text>语音未就绪，可先用默写</text>
+          </view>
+        </view>
+
+        <view class="voice-wave" wx:if="{{voiceState !== 'idle' || voiceText}}">
+          <view class="wave-bar {{voiceState === 'running' ? 'live' : ''}}" wx:for="{{waveBars}}" wx:key="index" style="height: {{item * 100}}%;"></view>
+        </view>
+        <view class="voice-engine">
+          <view class="engine-dot {{voiceState === 'running' ? 'on' : ''}}"></view>
+        </view>
+
+        <view class="pause-row">
+          <view class="pause-btn {{voiceState === 'running' && !canPause ? 'disabled' : ''}}" bindtap="onPauseTap">{{pauseText}}</view>
+          <text class="pause-rem">{{remainText}}</text>
+        </view>
+
+        <view class="audio-upload-row">
+          <view class="chip" bindtap="chooseVoiceAudio">{{audioUploading ? '正在识别音频…' : '🎵 上传音频背诵'}}</view>
+          <text class="small muted">{{uploadedName ? '已识别：' + uploadedName : '也可上传录好的 mp3 / m4a / wav'}}</text>
+        </view>
+
+        <view class="transcript {{voiceState === 'running' && !voiceText ? 'listening-transcript' : ''}}" wx:if="{{voiceText || voiceState === 'running'}}">{{voiceText || '正在听…'}}</view>
+        <view class="small muted" wx:if="{{transcribing}}" style="margin-top:14rpx">正在识别最后一段语音，请稍候…</view>
+
+        <view class="row voice-foot" style="gap:16rpx;margin-top:20rpx">
+          <view class="voice-timer">{{timeText}}</view>
+          <view class="voice-submit-slot grow">
+            <button class="btn accent voice-submit" bindtap="submitVoice" disabled="{{submitting || transcribing || (!voiceText && voiceState !== 'running')}}">提交</button>
+          </view>
+          <button class="btn ghost voice-retry" bindtap="retry">重来</button>
+        </view>
+      </block>
+
+      <!-- 默写 -->
+      <block wx:elif="{{mode === 'text'}}">
+        <view wx:if="{{writeState === 'idle'}}" class="write-start">
+          <view class="write-start-title">✍️ 默写计时</view>
+          <view class="write-start-desc">点「开始默写」后开始计时，原文、译文、工具和提示会自动隐藏，只保留标题。默写时点击输入框以外会自动暂停，最多 3 次暂停机会。</view>
+          <button class="btn accent block" bindtap="startWrite">开始默写</button>
+        </view>
+        <block wx:else>
+          <view class="write-top {{writeState === 'paused' ? 'paused' : ''}}">
+            <text class="write-timer">{{writeTimeText}}</text>
+            <text class="pause-rem">{{writeRemainText}}</text>
+          </view>
+          <textarea class="textarea" style="margin-top:12rpx" placeholder="凭记忆写下全文，标点可省略" value="{{textInput}}" focus="{{writeFocus}}" bindinput="onTextInput" bindblur="onWriteBlur" bindfocus="onWriteFocus" maxlength="1200" />
+          <view class="small muted" style="margin-top:10rpx">{{writeNote}}</view>
+          <view class="row" style="gap:16rpx;margin-top:20rpx">
+            <view class="grow"><button class="btn accent block submit-main" bindtap="submitManual" catchtouchstart="preSubmitBlur" disabled="{{submitting}}">提交</button></view>
+            <button class="btn ghost action-side" bindtap="retry">重来</button>
+          </view>
+        </block>
+      </block>
+
+      <!-- 挖空：范围自选 → 下方作答 → 开始后隐藏原文并计时，框外自动暂停最多 3 次 -->
+      <block wx:else>
+        <block wx:if="{{blankRunState === 'idle'}}">
+          <view class="blank-tools">
+            <picker mode="selector" range="{{blankScopes}}" value="{{blankScopeIndex}}" bindchange="onBlankScopeChange">
+              <view class="chip">{{blankScopes[blankScopeIndex]}} ▾</view>
+            </picker>
+            <picker wx:if="{{blankScopeIndex === 0}}" mode="selector" range="{{blankCounts}}" value="{{blankCountIndex}}" bindchange="onBlankCountChange">
+              <view class="chip">{{blankCounts[blankCountIndex]}} ▾</view>
+            </picker>
+            <view class="chip" bindtap="loadBlanks">{{blankScopeIndex === 0 ? '🎲 换一组' : '重新选择'}}</view>
+          </view>
+          <view class="small muted blank-meta">{{blankTip}}</view>
+          <view wx:if="{{pickOpen}}" class="blank-pick-card">
+            <view class="pick-head">{{pickTitle}}（已选 {{pickSelCount}} 项）</view>
+            <scroll-view wx:if="{{pickKind === 'char'}}" scroll-y class="pick-scroll pick-char-scroll">
+              <view class="pick-char-grid">
+                <view wx:for="{{pickOptions}}" wx:key="index" class="pick-char {{item.punct ? 'punct' : ''}} {{item.on ? 'on' : ''}}" data-key="{{item.key}}" data-index="{{index}}" bindtap="togglePick">{{item.label}}</view>
+              </view>
+            </scroll-view>
+            <scroll-view wx:else scroll-y class="pick-scroll">
+              <view wx:for="{{pickOptions}}" wx:key="key" class="pick-item {{item.on ? 'on' : ''}}" data-key="{{item.key}}" data-index="{{index}}" bindtap="togglePick">
+                <text>{{item.on ? '✓ ' : ''}}{{item.label}}</text>
+                <text wx:if="{{item.sub}}" class="pick-sub">{{item.sub}}</text>
+              </view>
+            </scroll-view>
+            <view class="row" style="gap:14rpx;margin-top:14rpx">
+              <button class="btn ghost sm grow" bindtap="closeBlankPicker">取消</button>
+              <button class="btn accent sm grow" bindtap="confirmBlankPick">确定所选</button>
+            </view>
+          </view>
+          <view wx:if="{{!pickOpen && (blanks.length || sentenceBlanks.length)}}" class="blank-chosen">已选 {{sentenceBlanks.length ? sentenceBlanks.length + ' 句' : blanks.length + ' 处'}}，点「开始挖空」后原文与翻译会隐藏并开始计时。</view>
+          <button class="btn accent block" style="margin-top:18rpx" bindtap="startBlankRun">开始挖空</button>
+        </block>
+        <block wx:else>
+          <view class="write-top {{blankRunState === 'paused' ? 'paused' : ''}}">
+            <text class="write-timer">{{blankTimeText}}</text>
+            <text class="pause-rem">{{blankRemainText}}</text>
+          </view>
+          <view class="small muted" style="margin-top:8rpx">{{blankTip}}</view>
+          <view class="blank-sheet">
+            <block wx:if="{{blankSheetMode === 'sentence'}}">
+              <view wx:for="{{blankSheetRows}}" wx:key="key" class="sheet-sent-row">
+                <text class="sheet-sent-label">{{index + 1}}.</text>
+                <input class="sheet-input" value="{{blankInputValues[item.key]}}" placeholder="补全这一句（标点可省略）" data-key="{{item.key}}" bindinput="onSheetInput" bindfocus="onBlankFocus" bindblur="onBlankBlur" disabled="{{blankRunState === 'done'}}" />
+              </view>
+            </block>
+            <block wx:else>
+              <view wx:for="{{blankSheetRows}}" wx:for-item="row" wx:key="key" class="sheet-cloze-row">
+                <block wx:for="{{row.parts}}" wx:for-item="part" wx:for-index="pi" wx:key="pi">
+                  <text wx:if="{{part.t === 'txt'}}" class="sheet-txt">{{part.ch}}</text>
+                  <input wx:else class="sheet-input {{part.len > 1 ? 'word-input' : 'char-input'}}" maxlength="{{part.len}}" value="{{blankInputValues[part.key]}}" data-key="{{part.key}}" bindinput="onSheetInput" bindfocus="onBlankFocus" bindblur="onBlankBlur" disabled="{{blankRunState === 'done'}}" />
+                </block>
+              </view>
+            </block>
+          </view>
+          <view class="small muted" style="margin-top:12rpx">空着不填按 0 分计；点击答题区外自动暂停（最多 3 次），3 次后持续计时直到提交。</view>
+          <view class="row" style="gap:16rpx;margin-top:20rpx">
+            <view class="grow"><button class="btn accent block submit-main" bindtap="submitBlank" catchtouchstart="onBlankSubmitTouch" disabled="{{submitting || blankRunState === 'done'}}">提交</button></view>
+            <button class="btn ghost action-side" bindtap="retry">重来</button>
+          </view>
+        </block>
+      </block>
+    </view>
+
+    <!-- 结果 -->
+    <view wx:if="{{resultView}}" class="card result-card {{resultView.perfect ? 'perfect' : ''}}">
+      <view class="result-petals" wx:if="{{resultView.perfect}}" aria-hidden="true">
+        <view class="petal p1"></view><view class="petal p2"></view><view class="petal p3"></view>
+        <view class="petal p4"></view><view class="petal p5"></view><view class="petal p6"></view>
+      </view>
+      <view class="result-hero">
+        <view class="score-ring" style="{{resultView.ringStyle}}">
+          <view class="score-ring-in">
+            <text class="score-big">{{resultView.score}}</text>
+            <text class="score-unit">分</text>
+          </view>
+        </view>
+        <view class="result-hero-main">
+          <view class="result-headline">
+            <text class="result-grade">{{resultView.grade}}</text>
+            <view class="seal" wx:if="{{resultView.stamp}}">{{resultView.stamp}}</view>
+          </view>
+          <view class="result-comment">{{resultView.comment}}</view>
+          <view class="result-meta">
+            <text>得分率 {{resultView.accuracyText}}</text>
+            <text wx:if="{{resultView.showTime}}">· 用时 {{resultView.timeText}}</text>
+            <text wx:if="{{resultView.total}}">· {{resultView.unit === 'sentence' ? '答对' : '填对'}} {{resultView.correct}}/{{resultView.total}}</text>
+          </view>
+          <view class="wg-row" wx:if="{{resultView.weightGroups.length}}">
+            <text class="wg {{item.ok ? 'ok' : 'bad'}}" wx:for="{{resultView.weightGroups}}" wx:key="label">{{item.label}} {{item.text}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="result-notes" wx:if="{{resultView.errGroups.length || resultView.homophones.length}}">
+        <view class="note-row" wx:for="{{resultView.errGroups}}" wx:key="label">
+          <text class="note-label {{item.cls}}">{{item.label}}</text>
+          <view class="note-tags">
+            <text class="tag {{item.cls}}" wx:for="{{item.items}}" wx:for-item="val" wx:key="index">{{val}}</text>
+          </view>
+        </view>
+        <view class="note-row" wx:if="{{resultView.homophones.length}}">
+          <text class="note-label good-label">同音</text>
+          <view class="note-tags">
+            <text class="tag good" wx:for="{{resultView.homophones}}" wx:key="index">{{item}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="result-new-ach" wx:if="{{resultView.newAch.length}}">
+        <view class="new-ach-pill" wx:for="{{resultView.newAch}}" wx:key="key"><text class="na-icon">{{item.icon || '🏅'}}</text><text>解锁成就</text><text class="na-name">{{item.name}}</text></view>
+      </view>
+      <view class="result-tips" wx:if="{{resultView.tips.length}}">
+        <view class="result-tip" wx:for="{{resultView.tips}}" wx:key="index">{{item}}</view>
+      </view>
+
+      <view class="result-actions">
+        <button class="btn accent grow" bindtap="retry">再练一次</button>
+        <button class="btn ghost grow" bindtap="nextPoem">下一篇</button>
+      </view>
+    </view>
+  </block>
+
+  <!-- 自选朗读 -->
+  <view class="mask" wx:if="{{showTtsModal}}" bindtap="closeTtsPicker">
+    <view class="sheet tts-sheet" catchtap="noop">
+      <view class="row-between">
+        <view class="sheet-title" style="margin-bottom:0">自选朗读</view>
+        <view class="tts-close" bindtap="closeTtsPicker">关闭</view>
+      </view>
+      <view class="small muted" style="margin-top:8rpx">{{ttsPickStatus || '选整首、某一句，或输入想听的字词句来听'}}</view>
+      <view class="tts-all-row">
+        <view class="chip {{ttsPlaying ? 'on' : ''}}" bindtap="ttsReadAll">🔊 朗读整首</view>
+        <view class="chip" bindtap="stopTts">⏹ 停止</view>
+      </view>
+      <view class="tts-block-title">按句朗读</view>
+      <scroll-view scroll-y class="tts-sent-scroll">
+        <view class="tts-sent" wx:for="{{ttsSents}}" wx:key="index" data-sent="{{item.index}}" bindtap="ttsReadSent">
+          <text class="tts-sent-no">{{index + 1}}</text>
+          <text class="tts-sent-text">{{item.text}}</text>
+          <text class="tts-sent-play">🔊</text>
+        </view>
+      </scroll-view>
+      <view class="tts-block-title">想听别的</view>
+      <view class="tts-custom-row">
+        <input class="input grow" placeholder="输入想听的字词或句子" value="{{ttsCustom}}" bindinput="onTtsCustomInput" confirm-type="done" bindconfirm="ttsReadCustom" />
+        <view class="btn accent sm" bindtap="ttsReadCustom">朗读</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 添加 / 编辑名言 -->
+  <view class="mask" wx:if="{{showQuoteModal}}" bindtap="closeQuoteModal">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">{{quoteEditing ? '编辑名言' : '添一句名言'}}</view>
+      <textarea class="textarea" style="min-height:160rpx" placeholder="例如：读书破万卷，下笔如有神。" value="{{quoteText}}" bindinput="onQuoteInput" maxlength="60" />
+      <input class="input" style="margin-top:16rpx" placeholder="作者（可不填）" value="{{quoteAuthor}}" bindinput="onQuoteAuthorInput" maxlength="20" />
+      <input class="input" style="margin-top:14rpx" placeholder="出处 / 篇名（可不填）" value="{{quoteSource}}" bindinput="onQuoteSourceInput" maxlength="30" />
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closeQuoteModal">取消</button>
+        <button class="btn accent grow" bindtap="saveQuote">{{quoteEditing ? '保存修改' : '保存'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 我的诗单 -->
+  <view class="mask queue-mask" wx:if="{{showQueue}}" bindtap="closeQueue">
+    <view class="sheet queue-sheet" catchtap="noop">
+      <view class="q-head">
+        <view class="sheet-title" style="margin:0">我的诗单 <text class="q-count">{{queue.length}} 篇</text></view>
+        <view class="q-close" bindtap="closeQueue">✕</view>
+      </view>
+      <view class="q-modes">
+        <view class="q-mode {{queueMode === 'random' ? 'on' : ''}}" data-mode="random" bindtap="setQueueMode">🔀 随机</view>
+        <view class="q-mode {{queueMode === 'asc' ? 'on' : ''}}" data-mode="asc" bindtap="setQueueMode">↑ 顺序</view>
+        <view class="q-mode {{queueMode === 'desc' ? 'on' : ''}}" data-mode="desc" bindtap="setQueueMode">↓ 逆序</view>
+        <view class="q-shuffle" bindtap="shuffleQueue">🔁 换一批</view>
+      </view>
+      <view class="q-now" wx:if="{{poem}}">
+        <text class="ellipsis grow">当前：《{{poem.title}}》</text>
+        <text class="q-add" bindtap="toggleQueueAdd">{{queueHas ? '移出诗单' : '＋ 加入诗单'}}</text>
+      </view>
+      <scroll-view scroll-y class="q-scroll">
+        <view wx:for="{{queue}}" wx:key="id" class="q-row {{poem && item.id === poem.id ? 'on' : ''}}" data-index="{{index}}" bindtap="jumpQueue">
+          <text class="q-idx">{{index + 1}}</text>
+          <view class="grow">
+            <view class="q-title ellipsis">{{item.title}}</view>
+            <view class="q-sub">{{item.author}} · {{item.dynasty}}</view>
+          </view>
+          <text class="q-rm" data-index="{{index}}" catchtap="removeFromQueue">移出</text>
+        </view>
+      </scroll-view>
+      <view class="row q-acts">
+        <button class="btn ghost sm grow" bindtap="queuePrev">← 上一首</button>
+        <button class="btn accent sm grow" bindtap="queueNext">{{queueMode === 'random' ? '🎲 随机换一首' : '下一首 →'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 今日诗签 -->
+  <view class="mask lucky-mask" wx:if="{{showLuckyModal && lucky}}" bindtap="closeLuckyModal">
+    <view class="sheet lucky-sheet" catchtap="noop">
+      <view class="lucky-close" catchtap="closeLuckyModal">✕</view>
+      <view class="lucky-glow g1"></view>
+      <view class="lucky-glow g2"></view>
+      <view class="lucky-ribbon"><text>今 日 诗 签</text></view>
+      <view class="lucky-top">
+        <text class="lucky-level">✦ {{lucky.level}} ✦</text>
+        <text class="lucky-date">{{lucky.date_label}}</text>
+      </view>
+      <view class="lucky-ornament"><view class="lucky-rule"></view><text class="lucky-star">❖</text><view class="lucky-rule"></view></view>
+      <view class="lucky-line">“{{lucky.line}}”</view>
+      <view class="lucky-from">—— {{lucky.dynasty}} · {{lucky.author}}《{{lucky.title}}》</view>
+      <view class="lucky-advice">
+        <view class="lucky-advice-card yi"><text class="lucky-advice-tag">宜</text><text class="lucky-advice-txt">{{lucky.yi}}</text></view>
+        <view class="lucky-advice-card ji"><text class="lucky-advice-tag">忌</text><text class="lucky-advice-txt">{{lucky.ji}}</text></view>
+      </view>
+      <view class="row lucky-acts">
+        <button class="btn ghost grow lucky-act" bindtap="closeLuckyModal">收下</button>
+        <button class="btn accent grow lucky-act" bindtap="goLuckyPoem">去背这首</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 名言原文 -->
+  <view class="mask origin-mask" wx:if="{{showOriginModal && originPoem}}" bindtap="closeOriginModal">
+    <view class="sheet origin-sheet" catchtap="noop">
+      <view class="origin-head">
+        <view class="origin-head-top">
+          <text class="origin-kicker">名句出处 · 原文</text>
+          <view class="origin-close" bindtap="closeOriginModal">✕</view>
+        </view>
+        <view class="origin-title">《{{originPoem.title}}》</view>
+        <view class="origin-meta">{{originPoem.dynasty}} · {{originPoem.author}}</view>
+      </view>
+      <view class="origin-quote-card">
+        <text class="origin-quote-mark">“</text>
+        <text class="origin-quote-text">{{originQuote}}</text>
+      </view>
+      <scroll-view scroll-y class="origin-scroll">
+        <view class="origin-lines">
+          <view class="origin-line" wx:for="{{originLines}}" wx:for-item="line" wx:key="index">
+            <text wx:for="{{line.segs}}" wx:for-item="seg" wx:key="index" class="origin-seg {{seg.hit ? 'origin-hit' : ''}}">{{seg.t}}</text>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="origin-foot">
+        <button class="btn ghost grow origin-btn" bindtap="closeOriginModal">知道了</button>
+        <button class="btn accent grow origin-btn" bindtap="goOriginPoem">去背诵原文</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 设置服务地址：自定义弹层，保证真机一定点得开 -->
+  <view class="mask" wx:if="{{showServerModal}}" bindtap="closeServerModal">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">设置服务地址</view>
+      <view class="small muted">填电脑启动窗口显示的「局域网」地址；手机和电脑要连同一个 Wi-Fi（或电脑连手机热点）。</view>
+      <input class="input" style="margin-top:16rpx" value="{{serverInput}}" bindinput="onServerInput" bindconfirm="saveServer" confirm-type="done" placeholder="例如 http://192.168.1.8:8000" />
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closeServerModal">取消</button>
+        <button class="btn accent grow" bindtap="saveServer">保存并重试</button>
+      </view>
+    </view>
+  </view>
+
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

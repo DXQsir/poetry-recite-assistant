@@ -1,0 +1,147 @@
+.poem-title.big {
+  font-size: 42rpx;
+  color: #4c3fd6;
+}
+
+.poem .ch {
+  padding-top: 0;
+}
+
+.poem.with-py .ch {
+  padding-top: 30rpx;
+}
+
+.fav-on {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.poem-line-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 6rpx;
+}
+
+.poem-line-row .poem-line {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.line-fav {
+  flex: none;
+  width: 50rpx;
+  height: 50rpx;
+  border-radius: 50%;
+  border: 2rpx solid #ffe0c2;
+  background: #fff8ef;
+  color: #d3a572;
+  font-size: 28rpx;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.line-fav.on {
+  background: linear-gradient(135deg, #ffb020, #ff7a45);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6rpx 14rpx rgba(255, 150, 40, 0.32);
+}
+
+.line-fav-tip {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: var(--muted);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.tag-row .tag {
+  font-size: 21rpx;
+}
+
+.body-text {
+  font-size: 27rpx;
+  line-height: 1.95;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.note-row {
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #f1ecff;
+  font-size: 25rpx;
+}
+
+.note-row:last-child {
+  border-bottom: none;
+}
+
+.note-w {
+  font-family: "Kaiti SC", "KaiTi", "Songti SC", serif;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #4c3fd6;
+}
+
+.note-py {
+  margin-left: 12rpx;
+  color: var(--muted);
+  font-size: 22rpx;
+}
+
+.note-g {
+  display: block;
+  color: var(--ink-2);
+  margin-top: 2rpx;
+}
+
+.btn.block {
+  display: block;
+  line-height: 76rpx;
+  text-align: center;
+}
+
+.author-link {
+  color: #7c5cff;
+  font-weight: 700;
+  border-bottom: 2rpx dashed #c9b8ff;
+}
+/* ===== 2026-12-18：逐句朗读 / 字词朗读 / 字词解析默认展开 ===== */
+.line-acts { display: flex; align-items: center; gap: 8rpx; flex: none; }
+.line-read { border-color: #e4d8ff; background: #f6f1ff; color: #6d28d9; font-size: 24rpx; }
+.note-word-row { position: relative; padding-right: 56rpx; border-radius: 12rpx; }
+.note-word-row:active { background: #f7f3ff; }
+.note-play {
+  position: absolute;
+  right: 10rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 24rpx;
+  opacity: 0.72;
+}
+
+/* ===== 2026-12-18：详情页默认注音 / 右上角收藏与去背诵 ===== */
+.detail-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16rpx; }
+.detail-head-main { flex: 1; min-width: 0; }
+.detail-head-acts { display: flex; align-items: center; gap: 10rpx; flex: none; padding-top: 26rpx; }
+.detail-act {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 2rpx solid #e5dcff;
+  color: #6d28d9;
+  background: #f8f5ff;
+}
+.detail-act.fav.on { background: linear-gradient(135deg, #ffb020, #ff7a45); border-color: transparent; color: #fff; }
+.detail-act.go { background: linear-gradient(135deg, #7c5cff, #ec4899); border-color: transparent; color: #fff; box-shadow: 0 8rpx 18rpx rgba(124, 92, 255, .26); }

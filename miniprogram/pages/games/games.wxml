@@ -1,0 +1,112 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page games-page" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在准备玩法…</view>
+
+  <!-- 玩法首页 -->
+  <block wx:elif="{{stage === 'home'}}">
+    <view class="g-hero">
+      <view class="h1">玩法</view>
+      <view class="small muted">以赛代练：上下句接龙、飞花令、猜古诗文、猜作者，每局 5 题，边玩边记。</view>
+    </view>
+    <view class="g-grade-bar">
+      <view class="g-grade-title">🎯 玩法难度 · 按学段选</view>
+      <view class="g-grade-pills">
+        <view class="g-pill {{grade === item.value ? 'on' : ''}}" wx:for="{{grades}}" wx:key="label" data-grade="{{item.value}}" bindtap="pickGrade">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="g-banner">
+      <view class="grow">
+        <view class="g-banner-title">🏅 成就勋章</view>
+        <view class="small muted">{{achText || '完成练习和小玩法都能解锁勋章'}}</view>
+      </view>
+      <view class="btn sm" bindtap="goMine">勋章墙 →</view>
+    </view>
+    <view class="g-grid">
+      <view class="g-card g-{{item.kind}}" wx:for="{{kinds}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="startGame">
+        <view class="g-card-top">
+          <view class="g-icon">{{item.icon}}</view>
+          <view class="g-best">{{item.statText || '尚未挑战'}}</view>
+        </view>
+        <view class="g-name">{{item.name}}</view>
+        <view class="g-desc">{{item.desc}}</view>
+        <view class="g-rule">{{item.rule}}</view>
+        <view class="g-cta">开始一局 →</view>
+      </view>
+    </view>
+    <view wx:if="{{recent.length}}" class="card g-recent">
+      <view class="row-between"><view class="section-title" style="margin:0">最近战绩</view><text class="small muted">共玩过 {{totalPlays}} 局</text></view>
+      <view class="g-recent-row" wx:for="{{recent}}" wx:key="index">
+        <text class="grow">{{item.name}}</text><text class="g-recent-score">{{item.score}} / {{item.total}}</text>
+      </view>
+    </view>
+    <view class="card g-tip">💡 答错的题会给出原文出处和解释，记住它，下次背诵就轻松啦。</view>
+  </block>
+
+  <view wx:elif="{{stage === 'loading'}}" class="g-loading">
+    <view class="loading">正在出题…</view>
+  </view>
+
+  <!-- 答题 -->
+  <block wx:elif="{{stage === 'play' && viewQuestion}}">
+    <view class="g-topbar">
+      <view class="btn ghost sm" bindtap="backHome">← 退出</view>
+      <view class="g-progress grow">{{meta.icon}} {{meta.name}} · 第 {{qIndex + 1}}/{{total}} 题</view>
+      <text class="g-score">答对 {{score}}</text>
+    </view>
+    <view class="g-dots-row">
+      <view class="g-dots grow"><view class="g-dot {{item.cls}}" wx:for="{{dots}}" wx:key="index"></view></view>
+      <text class="g-stage-badge" wx:if="{{meta.stage_name}}">{{meta.stage_name}}</text>
+    </view>
+    <view class="card g-play">
+      <view class="g-prompt">{{viewQuestion.prompt}}</view>
+      <view class="g-ask">{{viewQuestion.ask}}</view>
+      <block wx:if="{{viewQuestion.isText}}">
+        <view class="g-text-wrap">
+          <input class="g-text-input" value="{{viewQuestion.inputValue}}" placeholder="默写一句含「{{viewQuestion.char}}」字的诗句（至少 4 字）" disabled="{{!!answered}}" bindinput="onGameInput" confirm-type="done" bindconfirm="submitText" maxlength="60" />
+          <button wx:if="{{!answered}}" class="btn accent g-text-submit" bindtap="submitText">提交答案</button>
+        </view>
+        <view wx:if="{{!answered}}" class="g-hint-row">
+          <view class="chip" bindtap="showHint">💡 提示（{{viewQuestion.hintLevel}}/2）</view>
+          <text class="small muted">可看出处 + 首字提示，不扣分</text>
+        </view>
+        <view wx:if="{{viewQuestion.hints.length}}" class="g-hint-box">
+          <view wx:for="{{viewQuestion.hints}}" wx:key="index">{{item}}</view>
+        </view>
+      </block>
+      <view wx:else class="g-options">
+        <view class="g-option {{item.cls}}" wx:for="{{viewQuestion.options}}" wx:key="index" data-idx="{{index}}" bindtap="chooseOption">
+          <text class="g-opt-idx">{{item.letter}}</text><text class="g-opt-text">{{item.text}}</text>
+        </view>
+      </view>
+      <view wx:if="{{viewQuestion.feedback}}" class="g-feedback {{viewQuestion.feedback.ok ? 'ok' : 'bad'}}">
+        <view class="g-fb-title">{{viewQuestion.feedback.title}}</view>
+        <view wx:if="{{viewQuestion.feedback.reference}}" class="g-fb-ref">参考诗句：<text class="g-fb-ref-text">{{viewQuestion.feedback.reference}}</text><text wx:if="{{viewQuestion.feedback.referenceSource}}" class="g-fb-source">—— {{viewQuestion.feedback.referenceSource}}</text></view>
+        <view class="g-fb-explain">{{viewQuestion.feedback.explain}}</view>
+        <button class="btn accent block" bindtap="nextQuestion">{{viewQuestion.feedback.nextText}}</button>
+      </view>
+    </view>
+    <view class="g-foot-tip">每局 5 题，答题结果会计入玩法战绩和成就勋章。</view>
+  </block>
+
+  <!-- 成绩 -->
+  <block wx:elif="{{stage === 'result' && final}}">
+    <view class="card g-result">
+      <view class="g-result-icon">{{meta.icon}}</view>
+      <view class="g-result-title">{{meta.name}}{{meta.stage_name && meta.stage_name !== '全部学段' ? '（' + meta.stage_name + '）' : ''}} · 本局成绩</view>
+      <view class="g-result-score"><text class="g-score-num">{{final.score}}</text><text class="g-score-total">/ {{final.total || total}} 题</text></view>
+      <view class="g-grade">{{final.grade || '渐入佳境'}}</view>
+      <view class="g-result-bar"><view class="g-result-in" style="width:{{final.score * 100 / (final.total || total)}}%"></view></view>
+      <view wx:if="{{newAch.length}}" class="g-new-ach">
+        <view class="new-ach-pill" wx:for="{{newAch}}" wx:key="key"><text>{{item.icon || '🏅'}}</text><text>解锁成就</text><text class="na-name">{{item.name}}</text></view>
+      </view>
+      <view class="g-result-acts">
+        <button class="btn accent" bindtap="again">再来一局</button>
+        <button class="btn ghost" bindtap="backHome">换个玩法</button>
+        <button class="btn ghost" bindtap="goMine">看勋章墙</button>
+      </view>
+    </view>
+  </block>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

@@ -1,0 +1,30 @@
+{
+  "ernie": {
+    "api_key": "",
+    "base_url": "https://qianfan.baidubce.com/v2",
+    "model": "ernie-5.1",
+    "ak": "",
+    "sk": "",
+    "timeout": 60
+  },
+  "voice": {
+    "provider": "browser",
+    "lang": "zh-CN"
+  },
+  "asr": {
+    "provider": "sherpa",
+    "lib_dir": "runtime/sherpa-onnx-v1.11.5/lib",
+    "model_dir": "models/paraformer-zh-small",
+    "num_threads": 2,
+    "timeout": 30
+  },
+  "tts": {
+    "provider": "sherpa",
+    "lib_dir": "runtime/sherpa-onnx-v1.11.5/lib",
+    "model_dir": "models/matcha-icefall-zh-baker",
+    "vocoder": "models/vocos-22khz-univ.onnx",
+    "num_threads": 2,
+    "speed": 1.0,
+    "fallback_sapi": true
+  }
+}

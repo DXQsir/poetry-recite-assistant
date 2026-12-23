@@ -1,0 +1,99 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page" bindtap="onPageTap">
+  <view class="row-between circle-top">
+    <view class="grow circle-top-text">
+      <view class="h1">动态</view>
+      <view class="small muted">{{scope === 'user' ? '诗友发布 ' + total + ' 条' : '共 ' + total + ' 条 · 下拉或「换一批」刷新'}}</view>
+    </view>
+    <view class="btn ghost sm circle-shuffle" bindtap="shuffle">{{scope === 'user' ? '🔄 刷新' : '🎲 换一批'}}</view>
+  </view>
+
+  <view class="scope-tabs">
+    <view class="scope-tab {{scope === 'all' ? 'on' : ''}}" data-scope="all" bindtap="switchScope">全部动态</view>
+    <view class="scope-tab {{scope === 'user' ? 'on' : ''}}" data-scope="user" bindtap="switchScope">只看诗友发布{{userTotal ? ' ' + userTotal : ''}}</view>
+  </view>
+
+  <view class="card">
+    <textarea
+      class="textarea"
+      style="min-height:140rpx"
+      placeholder="今天背了哪首？写两句感受…不久就会有诗人来回复你～"
+      value="{{draft}}"
+      bindinput="onDraft"
+      maxlength="300"
+    />
+    <view class="row-between post-box-foot">
+      <view class="small muted grow ellipsis">{{nick}} · 共 {{total}} 条动态</view>
+      <button class="btn accent sm" bindtap="publish" disabled="{{publishing}}">发布</button>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading">载入中…</view>
+  <view wx:elif="{{!posts.length}}" class="empty">{{scope === 'user' ? '还没有诗友发布的动态，来发第一条吧' : '暂无动态'}}</view>
+
+  <view wx:for="{{posts}}" wx:key="id" class="card">
+    <view class="row-between post-head">
+      <view class="row grow post-head-main" data-name="{{item.author}}" data-type="{{item.authorType}}" bindtap="openAuthor">
+        <view class="avatar {{item.modern ? 'modern' : ''}} {{item.userType ? 'user-avatar' : ''}}">{{item.initial}}</view>
+        <view class="post-name-wrap">
+          <view class="small post-name">{{item.self ? '我' : item.author}}<text class="small muted" wx:if="{{!item.self && !item.modern && !item.userType}}"> ›</text><text class="tag modern" wx:if="{{item.modern}}">当代网友</text><text class="tag user-tag" wx:if="{{item.userType}}">当代诗友</text><text class="small muted" wx:if="{{item.persona}}"> · 自述</text></view>
+          <view class="small muted post-time">{{item.era}} · {{item.days}}</view>
+        </view>
+      </view>
+      <view class="tag self-tag" wx:if="{{item.self}}">我</view>
+    </view>
+
+    <view class="post-text" data-id="{{item.id}}" bindtap="openPost">{{item.text}}</view>
+
+    <view wx:if="{{item.poemTitle}}" class="quote-line" data-id="{{item.poemId}}" bindtap="openPoem">
+      《{{item.poemTitle}}》{{item.quote ? ' · ' + item.quote : ''}}{{item.modern ? ' · 原创古诗' : ''}}
+    </view>
+
+    <view class="row" style="margin-top:14rpx;flex-wrap:wrap">
+      <view class="act {{item.liked ? 'on' : ''}}" data-id="{{item.id}}" bindtap="like">{{item.liked ? '♥' : '♡'}} 赞 {{item.likes}}</view>
+      <view class="act" data-id="{{item.id}}" bindtap="openReply">回复 {{item.replyCount}}</view>
+      <view class="act" data-id="{{item.id}}" bindtap="openPost">详情</view>
+      <view class="act edit-act" wx:if="{{item.isUser}}" data-id="{{item.id}}" bindtap="openEditPost">编辑</view>
+      <view class="act danger-act" wx:if="{{item.isUser}}" data-id="{{item.id}}" bindtap="deletePost">删除</view>
+    </view>
+
+    <view class="replies" wx:if="{{item.replies.length}}">
+      <view class="reply" wx:for="{{item.replies}}" wx:for-item="r" wx:key="index">
+        <text class="reply-who">{{r.who}}</text><text class="author-badge" wx:if="{{r.isAuthor}}">作者</text>：{{r.text}}
+      </view>
+      <view wx:if="{{item.replyCount > item.replies.length}}" class="reply-more" data-id="{{item.id}}" bindtap="openPost">查看全部 {{item.replyCount}} 条评论 ›</view>
+    </view>
+  </view>
+
+  <view class="loading" wx:if="{{!hasMore && posts.length}}">已展示全部动态（共 {{total}} 条）</view>
+  <view class="row shuffle-foot" wx:if="{{posts.length}}">
+    <view class="btn ghost sm" bindtap="shuffle">{{scope === 'user' ? '🔄 刷新诗友动态' : '🎲 换一批看其他动态'}}</view>
+  </view>
+
+  <!-- 回复弹层 -->
+  <view class="mask" wx:if="{{showReply}}" bindtap="closeReply">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">回复</view>
+      <textarea class="textarea" style="min-height:150rpx" placeholder="写一句…" value="{{replyText}}" bindinput="onReplyInput" maxlength="120" />
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closeReply">取消</button>
+        <button class="btn accent grow" bindtap="sendReply">发送</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 编辑动态弹层 -->
+  <view class="mask" wx:if="{{showEditPost}}" bindtap="closeEditPost">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">编辑动态</view>
+      <textarea class="textarea" style="min-height:180rpx" placeholder="修改这条动态…" value="{{editText}}" bindinput="onEditInput" maxlength="300" />
+      <view class="row" style="gap:16rpx;margin-top:22rpx">
+        <button class="btn ghost grow" bindtap="closeEditPost">取消</button>
+        <button class="btn accent grow" bindtap="saveEditPost" loading="{{editSaving}}" disabled="{{editSaving}}">保存修改</button>
+      </view>
+    </view>
+  </view>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

@@ -1,0 +1,74 @@
+<import src="/templates/rail.wxml" />
+<import src="/templates/fx.wxml" />
+<view class="page" bindtap="onPageTap">
+  <view wx:if="{{loading}}" class="loading">正在展开…</view>
+
+  <view wx:elif="{{error}}" class="card">
+    <view class="small muted">{{error}}</view>
+  </view>
+
+  <block wx:elif="{{poem}}">
+    <view class="card">
+      <view class="detail-head-row">
+        <view class="detail-head-main">
+          <view class="poem-title big">{{poem.title}}</view>
+          <view class="poem-sub">{{poem.dynasty}} · <text class="author-link" bindtap="openAuthor">{{poem.author}} ›</text></view>
+          <view class="tag-row" wx:if="{{poem.genre || poem.emotion || poem.stage}}">
+            <text class="tag" wx:if="{{poem.genre}}">{{poem.genre}}</text>
+            <text class="tag warn" wx:if="{{poem.emotion}}">{{poem.emotion}}</text>
+            <text class="tag sky" wx:if="{{poem.stage}}">{{poem.stage}}</text>
+          </view>
+        </view>
+        <view class="detail-head-acts">
+          <view class="detail-act fav {{fav ? 'on' : ''}}" wx:if="{{!poem.custom}}" bindtap="toggleFav">{{fav ? '★ 已收藏' : '☆ 收藏'}}</view>
+          <view class="detail-act go" bindtap="recite">去背诵</view>
+        </view>
+      </view>
+
+      <view class="poem with-py" style="margin-top:18rpx">
+        <block wx:for="{{viewLines}}" wx:for-item="line" wx:for-index="li" wx:key="li">
+          <view wx:if="{{line.empty}}" style="height:16rpx"></view>
+          <view wx:else class="poem-line-row">
+            <view class="poem-line">
+              <view wx:for="{{line.chars}}" wx:for-item="c" wx:key="idx" class="ch">
+                <text class="py" wx:if="{{c.py}}">{{c.py}}</text>
+                <text class="zi">{{c.ch}}</text>
+              </view>
+            </view>
+            <view class="line-acts">
+              <view class="line-fav {{line.fav ? 'on' : ''}}" data-index="{{li}}" catchtap="toggleLineFav">{{line.fav ? '★' : '☆'}}</view>
+            </view>
+          </view>
+        </block>
+      </view>
+      <view class="line-fav-tip">点每句末尾的 ☆ 收藏这句</view>
+    </view>
+
+    <view class="card" wx:if="{{poem.translation}}">
+      <view class="section-title">译文</view>
+      <view class="body-text">{{poem.translation}}</view>
+    </view>
+
+    <view class="card" wx:if="{{poem.background}}">
+      <view class="section-title">创作背景</view>
+      <view class="body-text">{{poem.background}}</view>
+    </view>
+
+    <view class="card" wx:if="{{poem.analysis}}">
+      <view class="section-title">赏析</view>
+      <view class="body-text">{{poem.analysis}}</view>
+    </view>
+
+    <!-- 字词赏析：默认一直展示 -->
+    <view class="card detail-notes-card" wx:if="{{notesList.length}}">
+      <view class="section-title">字词赏析（{{notesList.length}}）</view>
+      <view class="note-row note-word-row" wx:for="{{notesList}}" wx:key="index" data-word="{{item.w}}">
+        <text class="note-w">{{item.w}}</text>
+        <text class="note-py">{{item.py}}</text>
+        <text class="note-g">{{item.g}}</text>
+      </view>
+    </view>
+  </block>
+  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
+</view>

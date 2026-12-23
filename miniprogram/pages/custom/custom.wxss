@@ -1,0 +1,20 @@
+.custom-page { padding-bottom: 140rpx; }
+.c-hero { padding: 8rpx 4rpx 20rpx; }
+.c-hero .row-between { align-items: flex-start; gap: 20rpx; }
+.c-hero-text { flex: 1; min-width: 0; }
+.c-hero-text .h1 { margin-bottom: 4rpx; }
+.c-hero-text .small { line-height: 1.55; }
+.c-add-btn { flex: none; margin-top: 8rpx; padding: 0 26rpx; }
+.c-empty { padding: 46rpx 30rpx; text-align: center; }
+.c-empty-icon { font-size: 72rpx; margin-bottom: 10rpx; }
+.c-empty-title { font-size: 32rpx; font-weight: 800; color: #2a2152; margin-bottom: 10rpx; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.c-item { padding: 24rpx 26rpx; margin-bottom: 18rpx; }
+.c-item-title { font-size: 32rpx; font-weight: 800; color: #2a2152; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.c-item-preview { margin-top: 10rpx; font-size: 25rpx; color: #57507a; line-height: 1.65; }
+.c-item-acts { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 16rpx; }
+.c-del { color: #be123c !important; }
+.c-sheet { max-height: 88vh; overflow-y: auto; box-sizing: border-box; }
+.c-tip { line-height: 1.65; margin-bottom: 16rpx; }
+.c-textarea { min-height: 260rpx; margin-top: 14rpx; line-height: 1.85; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; font-size: 30rpx; }
+.c-tools { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
+.c-status { min-height: 34rpx; margin-top: 10rpx; line-height: 1.5; }

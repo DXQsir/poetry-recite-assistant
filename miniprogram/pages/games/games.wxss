@@ -1,0 +1,92 @@
+.games-page { padding-bottom: 160rpx; }
+.g-hero { padding: 8rpx 4rpx 18rpx; }
+.g-grade-bar { margin-bottom: 20rpx; padding: 20rpx 22rpx; border-radius: 26rpx; background: #fff; border: 2rpx solid #eee4ff; box-shadow: 0 8rpx 20rpx rgba(124, 92, 255, .08); }
+.g-grade-title { font-size: 25rpx; font-weight: 800; color: #4c3fd6; margin-bottom: 14rpx; }
+.g-grade-pills { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.g-pill { padding: 10rpx 26rpx; border-radius: 999rpx; font-size: 24rpx; font-weight: 700; color: #5b3fd6; background: #f6f1ff; border: 2rpx solid #e6dcff; white-space: nowrap; line-height: 1.4; }
+.g-pill.on { color: #fff; background: linear-gradient(135deg, #7c5cff, #ec4899); border-color: transparent; box-shadow: 0 8rpx 16rpx rgba(124, 92, 255, .28); }
+.g-banner {
+  display: flex; align-items: center; gap: 16rpx; padding: 22rpx 24rpx; margin-bottom: 20rpx;
+  border-radius: 28rpx; background: linear-gradient(135deg, rgba(124, 92, 255, .12), rgba(236, 72, 153, .10), rgba(255, 176, 32, .16));
+  border: 2rpx solid #ecdfff;
+}
+.g-banner-title { font-size: 30rpx; font-weight: 800; color: #2a2152; margin-bottom: 4rpx; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.g-grid { display: flex; flex-wrap: wrap; gap: 20rpx; }
+.g-card {
+  width: calc(50% - 10rpx); box-sizing: border-box; padding: 24rpx 22rpx; border-radius: 30rpx;
+  background: #fff; border: 2rpx solid #eee4ff; box-shadow: 0 10rpx 26rpx rgba(124, 92, 255, .10);
+}
+.g-chain { background: linear-gradient(160deg, #f6f1ff, #fff 68%); }
+.g-feihua { background: linear-gradient(160deg, #fff0f7, #fff 68%); }
+.g-guess_poem { background: linear-gradient(160deg, #eef8ff, #fff 68%); }
+.g-guess_author { background: linear-gradient(160deg, #fff6e9, #fff 68%); }
+.g-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; }
+.g-icon { width: 76rpx; height: 76rpx; border-radius: 24rpx; display: flex; align-items: center; justify-content: center; font-size: 42rpx; background: rgba(255, 255, 255, .9); box-shadow: 0 6rpx 16rpx rgba(124, 92, 255, .12); }
+.g-best { flex: 1; min-width: 0; text-align: right; font-size: 19rpx; font-weight: 700; color: #5b3fd6; background: #f1ebff; padding: 4rpx 12rpx; border-radius: 999rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-name { margin-top: 14rpx; font-size: 34rpx; font-weight: 800; color: #2a2152; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.g-desc { margin-top: 6rpx; font-size: 23rpx; color: #57507a; line-height: 1.5; }
+.g-rule { margin-top: 6rpx; font-size: 21rpx; color: #928bb0; line-height: 1.55; }
+.g-cta { margin-top: 12rpx; font-size: 24rpx; font-weight: 800; color: #ff3d8b; }
+.g-recent { margin-top: 22rpx; }
+.g-recent-row { display: flex; align-items: center; padding: 14rpx 0; border-bottom: 1rpx dashed #f1e8ff; font-size: 26rpx; color: #57507a; }
+.g-recent-row:last-child { border-bottom: none; }
+.g-recent-score { color: #5b3fd6; font-weight: 800; }
+.g-tip { margin-top: 20rpx; padding: 22rpx 24rpx; font-size: 24rpx; color: #57507a; background: #fffaf2; border-color: #ffe7c2; }
+.g-loading { padding-top: 180rpx; }
+.g-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 14rpx; }
+.g-progress { flex: 1; min-width: 0; font-size: 25rpx; font-weight: 800; color: #2a2152; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-score { flex: none; white-space: nowrap; font-size: 22rpx; color: #57507a; background: #fff; border: 2rpx solid #eee4ff; border-radius: 999rpx; padding: 6rpx 16rpx; }
+.g-dots-row { display: flex; align-items: center; gap: 14rpx; margin-bottom: 18rpx; }
+.g-dots { display: flex; gap: 10rpx; margin-bottom: 0; }
+.g-stage-badge { flex: none; font-size: 20rpx; font-weight: 700; color: #5b3fd6; background: #f1ebff; padding: 4rpx 14rpx; border-radius: 999rpx; white-space: nowrap; }
+.g-dot { flex: 1; height: 10rpx; border-radius: 999rpx; background: #ece4ff; }
+.g-dot.done { background: linear-gradient(90deg, #7c5cff, #ec4899); }
+.g-dot.now { background: #ffb020; }
+.g-play { padding: 34rpx 28rpx 30rpx; }
+.g-prompt { font-size: 40rpx; font-weight: 800; line-height: 1.65; color: #2a2152; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; word-break: break-all; }
+.g-ask { margin: 10rpx 0 24rpx; font-size: 25rpx; color: #928bb0; }
+.g-options { display: flex; flex-direction: column; gap: 16rpx; }
+.g-option { display: flex; align-items: center; gap: 18rpx; padding: 22rpx 22rpx; border-radius: 24rpx; border: 2rpx solid #e9e0ff; background: #fbf9ff; font-size: 28rpx; color: #2a2152; line-height: 1.55; }
+.g-opt-idx { flex: none; width: 48rpx; height: 48rpx; border-radius: 16rpx; display: flex; align-items: center; justify-content: center; background: #ede5ff; color: #5b3fd6; font-size: 24rpx; font-weight: 800; }
+.g-opt-text { flex: 1; }
+.g-option.correct { border-color: #34d399; background: #ecfdf5; }
+.g-option.correct .g-opt-idx { background: #10b981; color: #fff; }
+.g-option.wrong { border-color: #fda4af; background: #fff1f2; }
+.g-option.wrong .g-opt-idx { background: #f43f5e; color: #fff; }
+.g-feedback { margin-top: 24rpx; padding: 22rpx 24rpx; border-radius: 24rpx; }
+.g-feedback.ok { background: #ecfdf5; border: 2rpx solid #a7f3d0; }
+.g-feedback.bad { background: #fff7f7; border: 2rpx solid #fecdd3; }
+.g-fb-title { font-size: 29rpx; font-weight: 800; margin-bottom: 8rpx; }
+.g-feedback.ok .g-fb-title { color: #047857; }
+.g-feedback.bad .g-fb-title { color: #be123c; }
+.g-fb-explain { font-size: 26rpx; color: #57507a; line-height: 1.75; margin-bottom: 18rpx; white-space: pre-wrap; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.g-foot-tip { text-align: center; margin-top: 20rpx; font-size: 22rpx; color: #928bb0; }
+.g-result { margin-top: 30rpx; padding: 50rpx 30rpx 40rpx; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.g-result-icon { width: 140rpx; height: 140rpx; border-radius: 44rpx; display: flex; align-items: center; justify-content: center; font-size: 74rpx; background: linear-gradient(135deg, #f3edff, #fff0e8); box-shadow: 0 12rpx 26rpx rgba(124, 92, 255, .14); }
+.g-result-title { margin-top: 18rpx; font-size: 25rpx; color: #928bb0; font-weight: 700; }
+.g-result-score { display: flex; align-items: baseline; gap: 10rpx; margin-top: 4rpx; }
+.g-score-num { font-size: 104rpx; font-weight: 800; color: #7c5cff; line-height: 1.1; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.g-score-total { font-size: 28rpx; color: #928bb0; }
+.g-grade { font-size: 38rpx; font-weight: 800; color: #b45309; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
+.g-result-bar { width: 80%; height: 16rpx; border-radius: 999rpx; background: #f0eaff; overflow: hidden; margin: 16rpx 0 8rpx; }
+.g-result-in { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #7c5cff, #ec4899, #ff8a3d); }
+.g-new-ach { display: flex; flex-wrap: wrap; justify-content: center; gap: 12rpx; margin-top: 16rpx; }
+.g-result-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 16rpx; margin-top: 30rpx; }
+.g-result-acts .btn { margin: 0; }
+/* 飞花令输入题 */
+.g-text-wrap { display: flex; flex-direction: column; gap: 16rpx; margin-top: 12rpx; }
+.g-text-input { height: 92rpx; padding: 0 24rpx; border-radius: 20rpx; border: 3rpx solid #e2d5ff; background: #fff; font-size: 32rpx; color: #2a2152; font-family: serif; }
+.g-text-submit { width: 100%; }
+.g-hint-row { display: flex; align-items: center; gap: 12rpx; flex-wrap: wrap; margin-top: 16rpx; }
+.g-hint-box { margin-top: 12rpx; padding: 16rpx 20rpx; border-radius: 18rpx; background: #fff8e6; border: 2rpx dashed #fcd34d; color: #7c4a03; font-size: 26rpx; line-height: 1.7; }
+.g-fb-ref { margin: 10rpx 0; padding: 14rpx 18rpx; border-radius: 16rpx; background: rgba(255,255,255,.7); font-size: 28rpx; line-height: 1.7; color: #3b2d69; }
+.g-fb-ref-text { font-family: serif; font-weight: 700; color: #5b3fd6; }
+.g-fb-source { display: block; margin-top: 4rpx; font-size: 22rpx; color: #8b7bd8; }
+
+/* 2026-12-22 晚：小玩法卡片「尚未挑战」徽章不再拉长留白，卡片等高、按钮贴底 */
+.g-card { display: flex; flex-direction: column; }
+.g-best {
+  flex: none; margin-left: auto; width: auto; max-width: 68%;
+  text-align: center; padding: 5rpx 14rpx; font-size: 20rpx;
+}
+.g-cta { margin-top: auto; padding-top: 14rpx; }

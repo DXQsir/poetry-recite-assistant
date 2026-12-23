@@ -1,0 +1,67 @@
+{
+  "pages": [
+    "pages/recite/recite",
+    "pages/library/library",
+    "pages/qa/qa",
+    "pages/circle/circle",
+    "pages/mine/mine",
+    "pages/detail/detail",
+    "pages/author/author",
+    "pages/post/post",
+    "pages/games/games",
+    "pages/custom/custom"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#5b3fd6",
+    "navigationBarTitleText": "诗诵小检",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#fff8ef",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#8b84ac",
+    "selectedColor": "#6d4aff",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/recite/recite",
+        "text": "背诵",
+        "iconPath": "assets/tab/recite.png",
+        "selectedIconPath": "assets/tab/recite-on.png"
+      },
+      {
+        "pagePath": "pages/library/library",
+        "text": "诗库",
+        "iconPath": "assets/tab/library.png",
+        "selectedIconPath": "assets/tab/library-on.png"
+      },
+      {
+        "pagePath": "pages/qa/qa",
+        "text": "问答",
+        "iconPath": "assets/tab/qa.png",
+        "selectedIconPath": "assets/tab/qa-on.png"
+      },
+      {
+        "pagePath": "pages/circle/circle",
+        "text": "动态",
+        "iconPath": "assets/tab/circle.png",
+        "selectedIconPath": "assets/tab/circle-on.png"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的",
+        "iconPath": "assets/tab/mine.png",
+        "selectedIconPath": "assets/tab/mine-on.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "permission": {
+    "scope.record": {
+      "desc": "用于语音背诵实时识别，把你说的话转成文字"
+    }
+  }
+}

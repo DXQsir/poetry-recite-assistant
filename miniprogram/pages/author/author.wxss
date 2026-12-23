@@ -1,0 +1,117 @@
+.author-hero {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  background: linear-gradient(135deg, #f4f0ff, #fff0f8 60%, #fff8ea);
+}
+
+.author-avatar {
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7c5cff, #ec4899 60%, #ffb020);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Kaiti SC", "KaiTi", "Songti SC", serif;
+  font-size: 48rpx;
+  font-weight: 800;
+  flex: none;
+  box-shadow: 0 10rpx 22rpx rgba(124, 92, 255, 0.3);
+}
+
+.poem-title.big {
+  font-size: 40rpx;
+  color: #4c3fd6;
+}
+
+.body-text {
+  font-size: 27rpx;
+  line-height: 1.95;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.author-post {
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid #f0e8ff;
+}
+
+.author-post:last-child {
+  border-bottom: 0;
+}
+
+.author-quote {
+  margin-top: 10rpx;
+  padding: 10rpx 18rpx;
+  border-left: 6rpx solid #ffb020;
+  background: #fff9ea;
+  border-radius: 0 14rpx 14rpx 0;
+  font-size: 24rpx;
+  color: #8a5312;
+}
+
+.post-acts {
+  display: flex;
+  align-items: center;
+  margin-top: 12rpx;
+}
+
+.act {
+  font-size: 24rpx;
+  color: var(--muted);
+  margin-right: 24rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: #f6f2ff;
+}
+
+.act.on {
+  color: #e11d74;
+  background: #ffe8f3;
+  font-weight: 700;
+}
+
+.author-reply-box {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  background: #faf7ff;
+  border-radius: 16rpx;
+}
+
+.author-replies {
+  margin-top: 14rpx;
+  padding: 12rpx 16rpx;
+  background: #f7f3ff;
+  border-radius: 16rpx;
+}
+
+.reply {
+  font-size: 24rpx;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+
+.reply-who {
+  color: #7c5cff;
+  font-weight: 700;
+}
+
+.author-badge {
+  display: inline-block;
+  margin-left: 6rpx;
+  font-size: 18rpx;
+  color: #fff;
+  background: linear-gradient(135deg, #7c5cff, #ec4899);
+  padding: 1rpx 8rpx;
+  border-radius: 999rpx;
+  vertical-align: 2rpx;
+}
+
+.reply-more {
+  margin-top: 6rpx;
+  color: #7c5cff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
