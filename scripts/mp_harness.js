@@ -544,6 +544,26 @@ function page(rel, query) {
   const stageTotal = library.data.total;
   results.push(["按学段筛选", stageTotal > 0 && stageTotal < 3340, stageTotal]);
 
+  // 按筛选条件批量加入 / 移出诗单
+  const filterItems = await library.fetchFilteredCompact();
+  const addRes = await library.addFilteredToQueue();
+  await wait(80);
+  const qAddList = (storage.poemQueueV1 && storage.poemQueueV1.list) || [];
+  const addAllOk = filterItems.length > 0 && addRes.added > 0 && filterItems.every((it) => qAddList.some((x) => Number(x.id) === Number(it.id)));
+  results.push(["诗库按筛选条件全部加入诗单", addAllOk && library.data.queueCount === qAddList.length,
+    "筛选 " + filterItems.length + " 篇 / 新增 " + addRes.added + " / 诗单 " + qAddList.length]);
+  const againRes = await library.addFilteredToQueue();
+  results.push(["重复按筛选加入自动去重", againRes.added === 0 && againRes.skipped === filterItems.length, "skipped " + againRes.skipped]);
+  global.__modalConfirm = true;
+  const removeRes = await library.removeFilteredFromQueue();
+  global.__modalConfirm = false;
+  await wait(80);
+  const qRemoveList = (storage.poemQueueV1 && storage.poemQueueV1.list) || [];
+  const removeAllOk = removeRes.removed > 0 && filterItems.every((it) => !qRemoveList.some((x) => Number(x.id) === Number(it.id)));
+  results.push(["诗库按筛选条件全部移出诗单", removeAllOk && library.data.queueCount === qRemoveList.length,
+    "移出 " + removeRes.removed + " / 剩余 " + qRemoveList.length]);
+  results.push(["诗库按筛选加入/移出诗单界面", /addFilteredToQueue/.test(libWxml) && /removeFilteredFromQueue/.test(libWxml) && /batchQueue/.test(libWxml), ""]);
+
   // 问答
   const qa = page("pages/qa/qa.js");
   await wait(700);
@@ -714,21 +734,24 @@ function page(rel, query) {
       (circleMine.data.posts || []).length]);
   }
   const circleWxml = require("fs").readFileSync(path.join(ROOT, "pages/circle/circle.wxml"), "utf8");
-  results.push(["动态发布不再写死昵称我", !/nick:\s*this\.data\.nick/.test(require("fs").readFileSync(path.join(ROOT, "pages/circle/circle.js"), "utf8")) && /item\.self \? '我'/.test(circleWxml), ""]);
+  results.push(["动态发布不再写死昵称我", !/nick:\s*this\.data\.nick/.test(require("fs").readFileSync(path.join(ROOT, "pages/circle/circle.js"), "utf8")) && !/item\.self \? '我'/.test(circleWxml) && /\{\{item\.author\}\}/.test(circleWxml), ""]);
 
   // 我的：计划、收藏折叠、无监督/艾宾浩斯
   const mine = page("pages/mine/mine.js");
   await wait(900);
   results.push(["mine", !mine.data.error && !!mine.data.nick && mine.data.stats.total_attempts >= 1, mine.data.error || mine.data.nick]);
   const mineWxml = require("fs").readFileSync(path.join(ROOT, "pages/mine/mine.wxml"), "utf8");
+  results.push(["改昵称保存读取表单输入值", /<form bindsubmit="saveNick">/.test(mineWxml) && /form-type="submit"/.test(mineWxml) && /name="nick"/.test(mineWxml), ""]);
   results.push(["已移除监督与艾宾浩斯", !/监督|艾宾浩斯|supervise|review/i.test(mineWxml) && !("superviseCode" in mine.data) && !("dueList" in mine.data), ""]);
   results.push(["我的页含自建计划入口与收藏折叠", /我创建的计划/.test(mineWxml) && /新建计划/.test(mineWxml) && /toggleFold/.test(mineWxml) && /fold-btn/.test(mineWxml) && mine.data.fold && typeof mine.data.fold.poem === "boolean" &&
-      /近 7 天背诵/.test(mineWxml) && /我获得的成就/.test(mineWxml) && /我添加的诗文/.test(mineWxml) && /我发布的动态/.test(mineWxml) &&
-      mineWxml.indexOf("近 7 天背诵") < mineWxml.indexOf("我创建的计划") && mineWxml.indexOf("我创建的计划") < mineWxml.indexOf("我获得的成就") &&
+      /近 7 天背诵/.test(mineWxml) && /我创建的诗单/.test(mineWxml) && /互动设置/.test(mineWxml) && /我获得的成就/.test(mineWxml) && /我添加的诗文/.test(mineWxml) && /我发布的动态/.test(mineWxml) &&
+      mineWxml.indexOf("近 7 天背诵") < mineWxml.indexOf("我创建的诗单") && mineWxml.indexOf("我创建的诗单") < mineWxml.indexOf("我创建的计划") &&
+      mineWxml.indexOf("我创建的计划") < mineWxml.indexOf("我获得的成就") &&
       mineWxml.indexOf("我获得的成就") < mineWxml.indexOf("我收藏的诗文") && mineWxml.indexOf("我收藏的诗文") < mineWxml.indexOf("我收藏的诗句") &&
       mineWxml.indexOf("我收藏的诗句") < mineWxml.indexOf("我添加的诗文") && mineWxml.indexOf("我添加的诗文") < mineWxml.indexOf("我收藏的名言") &&
       mineWxml.indexOf("我收藏的名言") < mineWxml.indexOf("我添加的名言") && mineWxml.indexOf("我添加的名言") < mineWxml.indexOf("我发布的动态") &&
-      mineWxml.indexOf("我发布的动态") < mineWxml.indexOf("我背诵的记录") && mineWxml.indexOf("我背诵的记录") < mineWxml.indexOf("系统评测"), ""]);
+      mineWxml.indexOf("我发布的动态") < mineWxml.indexOf("我背诵的记录") && mineWxml.indexOf("我背诵的记录") < mineWxml.indexOf("互动设置") &&
+      mineWxml.indexOf("互动设置") < mineWxml.indexOf("系统评测"), ""]);
   results.push(["我的页概览紧凑统计 + 近 7 天活动", /mine-chips/.test(mineWxml) && /语音/.test(mineWxml) && /默写/.test(mineWxml) && /挖空/.test(mineWxml) && /平均/.test(mineWxml) && mine.data.activity.length === 7, mine.data.activity.length]);
 
   // 新建、完成、编辑、删除计划
@@ -768,6 +791,31 @@ function page(rel, query) {
   const foldOn = mine.data.fold.poem === true;
   mine.toggleFold({ currentTarget: { dataset: { key: "poem" } } });
   results.push(["收藏区可收起 / 展开", foldOn && mine.data.fold.poem === false, mine.data.fold.poem]);
+
+  // 我创建的诗单可收起 / 展开
+  mine.toggleFold({ currentTarget: { dataset: { key: "queue" } } });
+  const queueFoldOn = mine.data.fold.queue === true;
+  mine.toggleFold({ currentTarget: { dataset: { key: "queue" } } });
+  results.push(["我创建的诗单可收起 / 展开", queueFoldOn && mine.data.fold.queue === false && /data-key="queue"/.test(mineWxml) && /fold\.queue/.test(mineWxml), mine.data.fold.queue]);
+
+  // 互动设置可收起 / 展开
+  mine.toggleFold({ currentTarget: { dataset: { key: "fx" } } });
+  const fxFoldOn = mine.data.fold.fx === true;
+  mine.toggleFold({ currentTarget: { dataset: { key: "fx" } } });
+  results.push(["互动设置可收起 / 展开", fxFoldOn && mine.data.fold.fx === false && /data-key="fx"/.test(mineWxml) && /fold\.fx/.test(mineWxml), mine.data.fold.fx]);
+
+  // 滑动轨迹：触摸滑动拖尾（全页面挂载）
+  const fxWxml = require("fs").readFileSync(path.join(ROOT, "templates/fx.wxml"), "utf8");
+  mine.onPageMove({ touches: [{ clientX: 130, clientY: 260 }] });
+  await wait(30);
+  const pageNames = ["author", "circle", "custom", "detail", "games", "library", "mine", "post", "qa", "recite"];
+  const allMoveBound = pageNames.every((n) => {
+    const w = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".wxml"), "utf8");
+    const j = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".js"), "utf8");
+    return /bindtouchmove="onPageMove"/.test(w) && /onPageMove\(e\)/.test(j) && /fx\.move\(this, e\)/.test(j) &&
+      /fxTrail: fxTrail/.test(w) && /fxTrail: \[\]/.test(j);
+  });
+  results.push(["滑动轨迹鼠标/触摸拖尾", allMoveBound && (mine.data.fxTrail || []).length > 0 && /trail-dot/.test(fxWxml), (mine.data.fxTrail || []).length]);
 
   const mqIdx = (mine.data.quoteFavorites || []).findIndex((x) => x.q === favQuoteText);
   results.push(["我的页显示名言摘抄", !!favQuoteText && mqIdx >= 0, (mine.data.quoteFavorites || []).length]);
