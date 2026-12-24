@@ -17,6 +17,7 @@ SKIP_DIRS = {".venv", ".idea", "shots", "release", "__pycache__", ".git", "logs"
              "downloads", "runtime", "models", "tts_cache"}
 SKIP_FILES = {"app.db", "app.db-journal", "app.db-wal", "app.db-shm", ".DS_Store",
               "config.local.json", "server_test.pid", "server_test.out.log", "server_test.err.log",
+              "server.out.log", "server.err.log",
               "enrich_cache.json", "author_bio_cache.json", "persona_cache.json",
               "translation_cache.json"}
 
