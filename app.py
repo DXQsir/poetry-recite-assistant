@@ -45,6 +45,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(ROOT, "web")
 DB = os.path.join(ROOT, "data", "app.db")
 CERT_DIR = os.path.join(ROOT, "data", "certs")
+RUNTIME_PORTS = {"http": 8000, "tcp": 8848, "https": 8443}
 
 
 def now_iso():
@@ -1822,6 +1823,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_out({"ok": True, "time": now_iso(), "stats": app.ds.stats(),
                                   "llm": app.llm.status(), "tts": app.tts.status(),
                                   "validation": app.ds.validation.get("ok")})
+        if path == "/api/network":
+            port = self.server.server_address[1] if self.server.server_address else RUNTIME_PORTS["http"]
+            ip = local_ip()
+            ips = lan_ips()
+            mp = sync_miniprogram_config(ip, port)
+            https_port = RUNTIME_PORTS.get("https") or 0
+            return self.json_out({
+                "ok": True,
+                "local_url": "http://127.0.0.1:%d" % port,
+                "lan_url": "http://%s:%d" % (ip, port),
+                "lan_urls": ["http://%s:%d" % (x, port) for x in ips],
+                "tcp_port": RUNTIME_PORTS.get("tcp") or 0,
+                "https_url": ("https://%s:%d" % (ip, https_port)) if https_port else "",
+                "miniprogram_config": mp,
+            })
         if path == "/api/bootstrap":
             data = app.ds.bootstrap()
             data["quote"] = app.ds.quote_of_day()
@@ -1834,6 +1850,10 @@ class Handler(BaseHTTPRequestHandler):
                                   "errors": (app.ds.validation.get("summary") or {}).get("errors")}
             return self.json_out({"ok": True, **data})
         if path == "/api/poems":
+            if one("compact", "") in ("1", "true", "yes"):
+                items = app.ds.search_compact(one("q"), one("stage"), one("genre"), one("emotion"),
+                                              one("author"), one("dynasty"), one("featured"))
+                return self.json_out({"ok": True, "items": items, "total": len(items)})
             if one("ids_only", "") in ("1", "true", "yes"):
                 ids = app.ds.search_ids(one("q"), one("stage"), one("genre"), one("emotion"),
                                         one("author"), one("dynasty"), one("featured"))
@@ -2207,7 +2227,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.json_out({"ok": False, "error": "not found"}, 404)
 
 
-def local_ip():
+def _probe_route_ip():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
@@ -2215,7 +2235,129 @@ def local_ip():
         s.close()
         return ip
     except OSError:
-        return "127.0.0.1"
+        return ""
+
+
+def _usable_ipv4(ip):
+    try:
+        parts = [int(x) for x in str(ip).split(".")]
+        if len(parts) != 4 or any(p < 0 or p > 255 for p in parts):
+            return False
+    except Exception:
+        return False
+    return not (parts[0] == 127 or (parts[0] == 169 and parts[1] == 254) or parts[0] == 0)
+
+
+def lan_ips():
+    """列出当前可用的局域网 IPv4，最可能被手机/其他电脑访问的地址排在最前。"""
+    route_ip = _probe_route_ip()
+    found = set()
+    if route_ip:
+        found.add(route_ip)
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if _usable_ipv4(ip):
+                found.add(ip)
+    except OSError:
+        pass
+
+    def score(ip):
+        s = 0
+        if ip == route_ip:
+            s += 30
+        if ip.startswith("192.168."):
+            s += 12
+            if ip.startswith("192.168.137."):
+                s -= 4  # Windows 移动热点网卡，仅在普通 Wi-Fi 不可用时兜底
+        elif ip.startswith("10."):
+            s += 10
+        elif ip.startswith("172."):
+            s += 2  # 常见 VPN / WSL / 虚拟网卡，优先级放低
+        return s
+
+    return sorted(found, key=lambda ip: (-score(ip), ip))
+
+
+def local_ip():
+    ips = lan_ips()
+    if ips:
+        return ips[0]
+    return "127.0.0.1"
+
+
+def mp_config_path():
+    return os.path.join(ROOT, "miniprogram", "config.js")
+
+
+def _mp_candidate_urls(port, primary_ip=None):
+    """给小程序准备的候选服务地址：当前局域网地址排第一，其余网卡（含 Windows 移动热点）作为自动回退。"""
+    ips = lan_ips()
+    if primary_ip and primary_ip not in ips and _usable_ipv4(primary_ip):
+        ips.insert(0, primary_ip)
+    urls = []
+    for x in ips:
+        u = "http://%s:%d" % (x, port)
+        if u not in urls:
+            urls.append(u)
+    if primary_ip and "http://%s:%d" % (primary_ip, port) not in urls:
+        urls.insert(0, "http://%s:%d" % (primary_ip, port))
+    return urls
+
+
+def sync_miniprogram_config(ip, port=8000):
+    """把小程序 config.js 的默认地址与候选地址同步成当前网络；主地址变化时更新版本号以清掉手机旧地址。"""
+    path = mp_config_path()
+    new_url = "http://%s:%d" % (ip or "127.0.0.1", port)
+    if not ip or ip == "127.0.0.1" or not os.path.isfile(path):
+        return {"updated": False, "url": new_url, "old": "", "urls": []}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+        old_m = re.search(r'BASE_URL:\s*"([^"]*)"', text)
+        old_url = old_m.group(1) if old_m else ""
+        urls = _mp_candidate_urls(port, ip)
+        old_urls_m = re.search(r'BASE_URLS:\s*\[([^\]]*)\]', text)
+        old_urls = re.findall(r'"([^"]*)"', old_urls_m.group(1)) if old_urls_m else []
+        if old_url == new_url and old_urls == urls:
+            return {"updated": False, "url": new_url, "old": old_url, "urls": urls}
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        urls_js = "[" + ", ".join('"%s"' % u for u in urls) + "]"
+        if old_url != new_url:
+            text = re.sub(r'BASE_URL:\s*"[^"]*"', 'BASE_URL: "%s"' % new_url, text, count=1)
+            text = re.sub(r'BASE_URL_REV:\s*"[^"]*"', 'BASE_URL_REV: "%s"' % stamp, text, count=1)
+        if old_urls_m:
+            text = re.sub(r'BASE_URLS:\s*\[[^\]]*\]', 'BASE_URLS: %s' % urls_js, text, count=1)
+        else:
+            text = re.sub(r'(BASE_URL:\s*"[^"]*",\s*\n)', r'\1  BASE_URLS: %s,\n' % urls_js, text, count=1)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        return {"updated": True, "url": new_url, "old": old_url, "urls": urls}
+    except Exception:
+        return {"updated": False, "url": new_url, "old": "", "urls": []}
+
+
+def watch_lan_ip(port):
+    """后台监测局域网地址/候选地址变化：换 Wi-Fi / 开热点后自动同步小程序 config.js 并打印新地址。"""
+    def snapshot():
+        ips = lan_ips()
+        return (ips[0] if ips else ""), tuple("http://%s:%d" % (x, port) for x in ips)
+
+    last_ip, last_urls = snapshot()
+    while True:
+        time.sleep(8)
+        try:
+            ip, urls = snapshot()
+            if ip and ip != "127.0.0.1" and (ip != last_ip or urls != last_urls):
+                mp = sync_miniprogram_config(ip, port)
+                if ip != last_ip:
+                    print("  [网络变化] 局域网地址已更新：http://%s:%d （小程序配置%s）"
+                          % (ip, port, "已自动同步" if mp.get("updated") else "无需改动"), flush=True)
+                if urls != last_urls:
+                    print("  [网络变化] 可用地址：%s" % "  ".join(urls), flush=True)
+                last_ip, last_urls = ip, urls
+        except Exception:
+            pass
 
 
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
@@ -2290,14 +2432,27 @@ def main():
             https_port = 0
             print("  提示：HTTPS 语音端口 %d 未启动（%s）" % (args.https_port, e))
 
+    RUNTIME_PORTS["http"] = args.port
+    RUNTIME_PORTS["tcp"] = args.tcp_port
+    RUNTIME_PORTS["https"] = https_port if httpsd is not None else 0
+    ips = lan_ips()
+    primary_ip = local_ip()
+    mp_sync = sync_miniprogram_config(primary_ip, args.port)
+    threading.Thread(target=watch_lan_ip, args=(args.port,), daemon=True).start()
+
     print("=" * 58)
     print("  诗诵小检")
-    print("  本机访问：http://127.0.0.1:%d" % args.port)
-    print("  局域网：  http://%s:%d  （小程序直连端口 %d）" % (local_ip(), args.port, args.tcp_port))
+    print("  本机访问：http://127.0.0.1:%d （当前电脑浏览器）" % args.port)
+    print("  局域网：  http://%s:%d （手机 / 其他电脑网页；小程序直连端口 %d）"
+          % (primary_ip, args.port, args.tcp_port))
+    if len(ips) > 1:
+        print("  其他网卡： " + "  ".join("http://%s:%d" % (ip, args.port) for ip in ips[1:]))
+    print("  小程序配置：%s（%s）" % (mp_sync.get("url", ""), "已随当前网络自动更新" if mp_sync.get("updated") else "已是最新"))
     if httpsd is not None:
-        print("  语音安全地址：https://%s:%d  （手机浏览器语音识别请用这个）" % (local_ip(), https_port))
+        print("  语音安全地址：https://%s:%d  （手机浏览器语音识别请用这个）" % (primary_ip, https_port))
     print("  数据：    %d 篇诗文 / %d 位作者 / %d 条名句 / %d 条动态"
           % (len(ds.poems), len(ds.authors), len(ds.all_quotes), len(ds.friends.get("posts", []))))
+    print("  提示：    换 Wi-Fi / 热点后本窗口会自动刷新局域网地址并同步小程序配置，手机和电脑需连同一个 Wi-Fi")
     print("  停止：    Ctrl + C")
     print("=" * 58)
     if not args.no_browser:

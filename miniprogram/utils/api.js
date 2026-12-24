@@ -35,20 +35,46 @@ function isDevtools() {
   return false;
 }
 
+let activeBase = "";
+
+function validForDevice(url) {
+  if (!url) return false;
+  return isDevtools() ? isLoopback(url) : !isLoopback(url);
+}
+
+// 当前实际可用的服务地址（某个候选地址请求成功后会被记住，避免后续请求重复尝试失效地址）
 function getBase() {
+  if (activeBase && validForDevice(activeBase)) return normalize(activeBase);
+  return configuredBase();
+}
+
+function configuredBase() {
   let saved = "";
   try {
     saved = wx.getStorageSync(SERVER_KEY) || "";
   } catch (e) {
     saved = "";
   }
+  const rev = String(cfg.BASE_URL_REV || "1");
+  let savedRev = "";
+  try {
+    savedRev = String(wx.getStorageSync("ss_base_rev") || "");
+    if (savedRev !== rev) wx.setStorageSync("ss_base_rev", rev);
+  } catch (e) {
+    savedRev = rev;
+  }
+  // config.js 里的局域网地址更新（电脑换 Wi-Fi/IP）后，手机上旧地址不再有效，自动清掉
+  if (saved && savedRev !== rev) {
+    try {
+      if (wx.removeStorageSync) wx.removeStorageSync(SERVER_KEY);
+    } catch (e) {
+      /* ignore */
+    }
+    saved = "";
+  }
   const devtools = isDevtools();
   if (saved) {
-    // 旧热点地址（10.191.96.245）已经失效，清掉后自动改用当前配置地址
-    if (saved.indexOf("10.191.96.245") >= 0) {
-      try { if (wx.removeStorageSync) wx.removeStorageSync(SERVER_KEY); } catch (e) {}
-      saved = "";
-    } else if (isLoopback(saved) && !devtools) {
+    if (isLoopback(saved) && !devtools) {
       // 真机上 127.0.0.1 是手机自己，不可能是电脑后端：忽略并清掉这个旧值
       try {
         if (wx.removeStorageSync) wx.removeStorageSync(SERVER_KEY);
@@ -77,6 +103,11 @@ function getBase() {
 function resetTcp() {
   tcpPreferred = false;
   tcpPreferredHost = "";
+  try {
+    if (wx.removeStorageSync) wx.removeStorageSync("ss_tcp_host");
+  } catch (e) {
+    /* ignore */
+  }
   if (tcpState) closeTcp(new Error("服务地址已更新"));
 }
 
@@ -90,9 +121,11 @@ function setBase(url) {
     } catch (e) {
       /* ignore */
     }
+    activeBase = "";
     resetTcp();
     return getBase();
   }
+  activeBase = u;
   try {
     wx.setStorageSync(SERVER_KEY, u);
   } catch (e) {
@@ -103,6 +136,7 @@ function setBase(url) {
 }
 
 function resetBase() {
+  activeBase = "";
   try {
     if (wx.removeStorageSync) wx.removeStorageSync(SERVER_KEY);
   } catch (e) {
@@ -122,14 +156,16 @@ function openid() {
 }
 
 /* ---------------- 正常 HTTP 请求 ---------------- */
-function httpRequest(path, options) {
+function httpRequest(path, options, baseUrl) {
   options = options || {};
+  const method = options.method || (options.data ? "POST" : "GET");
+  const defaultTimeout = method === "GET" ? 8000 : 30000;
   return new Promise((resolve, reject) => {
     wx.request({
-      url: getBase() + path,
-      method: options.method || (options.data ? "POST" : "GET"),
+      url: (baseUrl || getBase()) + path,
+      method: method,
       data: options.data || {},
-      timeout: options.timeout || 30000,
+      timeout: options.timeout || defaultTimeout,
       header: {
         "Content-Type": "application/json",
         "X-Openid": openid()
@@ -157,6 +193,25 @@ let tcpState = null;
 let tcpSeq = 0;
 let tcpPreferred = false;
 let tcpPreferredHost = "";
+try {
+  const savedHost = wx.getStorageSync("ss_tcp_host") || "";
+  if (savedHost) {
+    tcpPreferred = true;
+    tcpPreferredHost = String(savedHost);
+  }
+} catch (e) {
+  /* ignore */
+}
+
+function rememberTcpHost(host) {
+  tcpPreferred = true;
+  tcpPreferredHost = host || "";
+  try {
+    if (host) wx.setStorageSync("ss_tcp_host", host);
+  } catch (e) {
+    /* ignore */
+  }
+}
 
 function baseHost() {
   return hostOf(getBase());
@@ -216,8 +271,8 @@ function closeTcp(err) {
   st.pending = {};
 }
 
-function ensureTcp(cb) {
-  const host = baseHost();
+function ensureTcp(cb, targetHost) {
+  const host = targetHost || baseHost();
   const port = tcpPort();
   if (!host) {
     cb(new Error("服务地址无效"));
@@ -331,7 +386,7 @@ function writeAll(sock, text) {
   }
 }
 
-function tcpRequest(path, options) {
+function tcpRequest(path, options, targetHost) {
   options = options || {};
   return new Promise(function (resolve, reject) {
     ensureTcp(function (err, st) {
@@ -344,8 +399,8 @@ function tcpRequest(path, options) {
         return;
       }
       const id = "t" + (++tcpSeq) + "_" + Date.now();
-      const timeout = options.timeout || 30000;
       const method = options.method || (options.data ? "POST" : "GET");
+      const timeout = options.timeout || (method === "GET" ? 8000 : 30000);
       const timer = setTimeout(function () {
         if (st.pending[id]) {
           delete st.pending[id];
@@ -368,7 +423,7 @@ function tcpRequest(path, options) {
         closeTcp(e);
         reject(e);
       }
-    });
+    }, targetHost);
   });
 }
 
@@ -376,34 +431,86 @@ function canUseTcp() {
   return typeof wx.createTCPSocket === "function";
 }
 
-function request(path, options, noTcpFallback) {
-  options = options || {};
-  const host = baseHost();
-  if (tcpPreferred && (host !== tcpPreferredHost || !canUseTcp())) {
-    tcpPreferred = false;
+function candidateBases() {
+  const list = [];
+  const dev = isDevtools();
+  function add(u, allowLoopback) {
+    u = normalize(u);
+    if (!u) return;
+    if (dev) {
+      if (!isLoopback(u)) return;
+    } else if (isLoopback(u) && !allowLoopback) {
+      return;
+    }
+    if (list.indexOf(u) < 0) list.push(u);
   }
-  if (tcpPreferred && canUseTcp()) {
-    return tcpRequest(path, options).catch(function () {
-      tcpPreferred = false;
-      return request(path, options, true);
+  // 配置里的主地址始终保留（含电脑开发者工具 / 冒烟测试的 127.0.0.1）
+  add(configuredBase(), true);
+  add(activeBase);
+  if (Array.isArray(cfg.BASE_URLS)) cfg.BASE_URLS.forEach(add);
+  if (!list.length) add(configuredBase(), true);
+  return list;
+}
+
+function tryBase(base, path, options, noTcpFallback) {
+  const host = hostOf(base);
+
+  function httpThenTcp() {
+    return httpRequest(path, options, base).catch(function (err) {
+      const msg = (err && err.message) || "网络异常";
+      // 任何网络层失败（域名校验、连接被拒、超时等）都尝试局域网 TCP 直连；
+      // 127.0.0.1/localhost 不适用（真机上那是手机自己）。
+      const networkFail = err && err.network;
+      if (!noTcpFallback && canUseTcp() && networkFail && host && !isLoopback(host)) {
+        return tcpRequest(path, options, host).then(function (res) {
+          rememberTcpHost(host);
+          return res;
+        }).catch(function (tcpErr) {
+          const e = new Error(msg + "；局域网直连：" + ((tcpErr && tcpErr.message) || "失败"));
+          e.network = true;
+          throw e;
+        });
+      }
+      throw err;
     });
   }
-  return httpRequest(path, options).catch(function (err) {
-    const msg = (err && err.message) || "网络异常";
-    // 任何网络层失败（域名校验、连接被拒、超时等）都尝试局域网 TCP 直连；
-    // 127.0.0.1/localhost 不适用（真机上那是手机自己）。
-    const networkFail = err && err.network;
-    if (!noTcpFallback && canUseTcp() && networkFail && host && !isLoopback(host)) {
-      return tcpRequest(path, options).then(function (res) {
-        tcpPreferred = true;
-        tcpPreferredHost = host;
-        return res;
-      }).catch(function (tcpErr) {
-        throw new Error(msg + "；局域网直连：" + ((tcpErr && tcpErr.message) || "失败"));
-      });
-    }
-    throw err;
+
+  let p;
+  if (tcpPreferred && host && host === tcpPreferredHost && canUseTcp() && !isLoopback(host)) {
+    p = tcpRequest(path, options, host).catch(function () {
+      // 上次可用的直连地址失效（电脑换网等），清掉偏好，尝试 HTTP 与其它候选地址
+      tcpPreferred = false;
+      tcpPreferredHost = "";
+      try {
+        if (wx.removeStorageSync) wx.removeStorageSync("ss_tcp_host");
+      } catch (e) {
+        /* ignore */
+      }
+      return httpThenTcp();
+    });
+  } else {
+    p = httpThenTcp();
+  }
+  return p.then(function (res) {
+    activeBase = base;
+    return res;
   });
+}
+
+function request(path, options, noTcpFallback) {
+  options = options || {};
+  const bases = candidateBases();
+  let lastErr = null;
+  let idx = 0;
+  function next() {
+    if (idx >= bases.length) return Promise.reject(lastErr || new Error("网络异常"));
+    const base = bases[idx++];
+    return tryBase(base, path, options, noTcpFallback).catch(function (err) {
+      lastErr = err;
+      return next();
+    });
+  }
+  return next();
 }
 
 module.exports = {
