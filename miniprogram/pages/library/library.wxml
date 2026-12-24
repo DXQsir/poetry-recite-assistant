@@ -1,6 +1,6 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page {{batch ? 'has-batch' : ''}}" bindtap="onPageTap">
+<view class="page {{batch ? 'has-batch' : ''}}" bindtap="onPageTap" bindtouchmove="onPageMove">
   <view wx:if="{{loading}}" class="loading">正在打开诗库…</view>
 
   <view wx:elif="{{error}}" class="card">
@@ -74,7 +74,22 @@
       <view class="shuffle-chip" bindtap="shuffle">↻ 换一批</view>
     </view>
 
-    <!-- 列表顺序：随机 / 正序 / 倒序 + 批量管理（收藏、加入计划） -->
+    <!-- 按当前筛选条件加入 / 移出诗单 -->
+    <view class="queue-filter-card">
+      <view class="queue-filter-head">
+        <view class="grow">
+          <view class="queue-filter-title">按当前筛选加入 / 移出诗单</view>
+          <view class="small muted">当前筛选 {{total}} 篇 · 我的诗单 {{queueCount}} 篇</view>
+        </view>
+        <view class="queue-filter-link" wx:if="{{queueCount}}" bindtap="openQueue">查看诗单 ›</view>
+      </view>
+      <view class="queue-filter-acts">
+        <view class="queue-act add {{queueBusy ? 'busy' : ''}}" bindtap="addFilteredToQueue">＋ 全部加入诗单</view>
+        <view class="queue-act remove {{queueBusy ? 'busy' : ''}}" bindtap="removeFilteredFromQueue">− 按筛选移出</view>
+      </view>
+    </view>
+
+    <!-- 列表顺序：随机 / 正序 / 倒序 + 批量管理（收藏、诗单、计划） -->
     <view class="lib-tools">
       <view class="order-pills">
         <view class="chip {{orderMode === 'random' ? 'on' : ''}}" data-mode="random" bindtap="setOrder">🔀 随机</view>
@@ -123,6 +138,8 @@
         <view class="chip" bindtap="selectPage">全选本页</view>
         <view class="chip" bindtap="selectAllResults">全选筛选结果</view>
         <view class="chip" bindtap="clearSel">取消全选</view>
+        <view class="chip" data-act="add" bindtap="batchQueue">＋ 加入诗单</view>
+        <view class="chip" data-act="remove" bindtap="batchQueue">− 移出诗单</view>
         <view class="chip on" data-act="add" bindtap="batchFav">★ 收藏所选</view>
         <view class="chip" data-act="remove" bindtap="batchFav">☆ 取消收藏</view>
         <view class="chip" data-act="add" bindtap="openPlanPick">＋ 加入计划</view>
@@ -147,6 +164,6 @@
     </view>
   </view>
 
-  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="tapFx" data="{{fxTaps: fxTaps, fxTrail: fxTrail}}" />
   <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
 </view>

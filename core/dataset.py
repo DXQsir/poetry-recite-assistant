@@ -190,6 +190,12 @@ class Dataset:
         hits = self._filter_poems(q, stage, genre, emotion, author, dynasty, featured)
         return [p["id"] for p in hits]
 
+    def search_compact(self, q="", stage="", genre="", emotion="", author="", dynasty="", featured=""):
+        """筛选结果精简信息（诗单按条件批量添加用，不返回正文）。"""
+        hits = self._filter_poems(q, stage, genre, emotion, author, dynasty, featured)
+        return [{"id": p["id"], "title": p.get("title") or "", "author": p.get("author") or "",
+                 "dynasty": p.get("dynasty") or ""} for p in hits]
+
     def _haystack(self, p):
         hit = self._search_cache.get(p["id"])
         if hit is None:

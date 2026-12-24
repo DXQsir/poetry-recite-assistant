@@ -1,5 +1,6 @@
 const app = getApp();
 const api = require("../../utils/api");
+const queue = require("../../utils/queue");
 const rail = require("../../utils/rail");
 const fx = require("../../utils/fx");
 
@@ -12,6 +13,7 @@ function newSeed() {
 Page({
   data: {
     fxTaps: [],
+    fxTrail: [],
     loading: true,
     error: "",
     keyword: "",
@@ -37,6 +39,9 @@ Page({
     showPlanSheet: false,
     planAct: "add",
     plans: [],
+    // 按筛选条件加入 / 移出诗单
+    queueCount: 0,
+    queueBusy: false,
     // 滑动轨迹
     railOn: false,
     railPct: 0,
@@ -47,6 +52,7 @@ Page({
     this._loadedOnce = false;
     this._selMap = {};
     this.setData({ seed: newSeed() });
+    this.syncQueueCount();
     this.syncFavs();
     this.loadFilters();
   },
@@ -61,6 +67,7 @@ Page({
 
   onShow() {
     rail.refresh(this);
+    this.syncQueueCount();
     if (this._loadedOnce) {
       this.syncFavs();
       if (this._needReload) {
@@ -357,11 +364,18 @@ Page({
       .catch((err) => app.toast(err.message));
   },
 
-  buildQuery(offset, idsOnly) {
-    const { sel, pickerRange, keyword, featured, seed, orderMode } = this.data;
-    const parts = idsOnly
-      ? ["limit=1", "offset=0", "ids_only=1"]
-      : ["limit=" + PAGE_SIZE, "offset=" + offset];
+  syncQueueCount() {
+    this.setData({ queueCount: queue.count() });
+  },
+
+  openQueue() {
+    if (app.globalData) app.globalData.openQueueOnShow = true;
+    wx.switchTab({ url: "/pages/recite/recite" });
+  },
+
+  /* ---------------- 按当前筛选条件加入 / 移出诗单 ---------------- */
+  buildFilterParts() {
+    const { sel, pickerRange, keyword, featured } = this.data;
     const rangeKey = {
       stage: "stages",
       dynasty: "dynasties",
@@ -369,6 +383,7 @@ Page({
       emotion: "emotions",
       genre: "genres"
     };
+    const parts = [];
     ["stage", "dynasty", "author", "emotion", "genre"].forEach((k) => {
       const i = sel[k];
       if (i > 0) {
@@ -378,6 +393,164 @@ Page({
     });
     if (keyword.trim()) parts.push("q=" + encodeURIComponent(keyword.trim()));
     if (featured) parts.push("featured=1");
+    return parts;
+  },
+
+  fetchFilteredCompact() {
+    const parts = this.buildFilterParts();
+    parts.push("compact=1");
+    return api.get("/api/poems?" + parts.join("&")).then((res) => res.items || []);
+  },
+
+  addFilteredToQueue() {
+    if (this.data.queueBusy) return Promise.resolve({ busy: true });
+    this.setData({ queueBusy: true });
+    wx.showLoading({ title: "正在加入诗单…", mask: true });
+    return this.fetchFilteredCompact()
+      .then((items) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        if (!items.length) {
+          app.toast("当前筛选没有匹配的诗文");
+          return { added: 0, skipped: 0, total: queue.count() };
+        }
+        const r = queue.addPoems(items);
+        this.setData({ queueCount: r.total });
+        if (!r.added) {
+          app.toast("这 " + r.skipped + " 篇已经全部在诗单里了");
+        } else {
+          app.toast("已按筛选加入 " + r.added + " 篇，诗单共 " + r.total + " 篇");
+          try { wx.vibrateShort({ type: "light" }); } catch (e) { /* ignore */ }
+        }
+        return r;
+      })
+      .catch((err) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        app.toast((err && err.message) || "加入诗单失败");
+        return { added: 0, skipped: 0, total: queue.count() };
+      })
+      .then((r) => {
+        this.setData({ queueBusy: false });
+        return r;
+      });
+  },
+
+  removeFilteredFromQueue() {
+    if (this.data.queueBusy) return Promise.resolve({ removed: 0, busy: true });
+    this.setData({ queueBusy: true });
+    wx.showLoading({ title: "正在核对诗单…", mask: true });
+    return this.fetchFilteredCompact()
+      .then((items) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        const ids = items.map((p) => Number(p.id)).filter(Boolean);
+        if (!ids.length) {
+          app.toast("当前筛选没有匹配的诗文");
+          this.setData({ queueBusy: false });
+          return { removed: 0, total: queue.count() };
+        }
+        const hit = queue.countMatches(ids);
+        if (!hit) {
+          app.toast("当前筛选的诗文都不在诗单里");
+          this.setData({ queueBusy: false });
+          return { removed: 0, total: queue.count() };
+        }
+        return new Promise((resolve) => {
+          wx.showModal({
+            title: "按筛选移出诗单",
+            content: "当前筛选匹配的诗文中有 " + hit + " 篇在诗单里，确定全部移出吗？",
+            confirmText: "移出",
+            confirmColor: "#c2410c",
+            success: (r) => {
+              if (!r.confirm) {
+                this.setData({ queueBusy: false });
+                resolve({ removed: 0, total: queue.count(), cancelled: true });
+                return;
+              }
+              const rr = queue.removeIds(ids);
+              this.setData({ queueCount: rr.total, queueBusy: false });
+              app.toast("已移出 " + rr.removed + " 篇，诗单剩余 " + rr.total + " 篇");
+              try { wx.vibrateShort({ type: "light" }); } catch (e) { /* ignore */ }
+              resolve(rr);
+            },
+            fail: () => {
+              this.setData({ queueBusy: false });
+              resolve({ removed: 0, total: queue.count() });
+            }
+          });
+        });
+      })
+      .catch((err) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        this.setData({ queueBusy: false });
+        app.toast((err && err.message) || "移出诗单失败");
+        return { removed: 0, total: queue.count() };
+      });
+  },
+
+  batchQueue(e) {
+    const act = (e.currentTarget.dataset || {}).act === "remove" ? "remove" : "add";
+    const ids = this.selectedIds();
+    if (!ids.length) {
+      app.toast("请先点选篇目");
+      return;
+    }
+    const map = {};
+    ids.forEach((id) => (map[Number(id)] = true));
+    wx.showLoading({ title: "正在核对…", mask: true });
+    this.fetchFilteredCompact()
+      .then((items) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        const chosen = (items || []).filter((p) => map[Number(p.id)]);
+        if (!chosen.length) {
+          app.toast("选中的篇目不在当前筛选结果里，请重新选择");
+          return;
+        }
+        if (act === "add") {
+          const r = queue.addPoems(chosen);
+          this.setData({ queueCount: r.total });
+          this._finishBatchQueue("已选 " + r.added + " 篇加入诗单" + (r.skipped ? "（" + r.skipped + " 篇已存在）" : ""));
+          return;
+        }
+        const hit = queue.countMatches(chosen.map((p) => Number(p.id)));
+        if (!hit) {
+          this._finishBatchQueue("所选篇目都不在诗单里");
+          return;
+        }
+        wx.showModal({
+          title: "移出诗单",
+          content: "将从诗单移出所选篇目里已在诗单中的 " + hit + " 篇，是否继续？",
+          confirmText: "移出",
+          confirmColor: "#c2410c",
+          success: (r) => {
+            if (!r.confirm) return;
+            const rr = queue.removeIds(ids);
+            this.setData({ queueCount: rr.total });
+            this._finishBatchQueue("已从诗单移出 " + rr.removed + " 篇");
+          }
+        });
+      })
+      .catch((err) => {
+        try { wx.hideLoading(); } catch (e) { /* ignore */ }
+        app.toast((err && err.message) || "操作失败");
+      });
+  },
+
+  _finishBatchQueue(msg) {
+    this._selMap = {};
+    const patch = { selCount: 0 };
+    (this.data.list || []).forEach((p, i) => {
+      if (p.checked) patch["list." + i + ".checked"] = false;
+    });
+    this.setData(patch);
+    app.toast(msg);
+    try { wx.vibrateShort({ type: "light" }); } catch (e) { /* ignore */ }
+  },
+
+  buildQuery(offset, idsOnly) {
+    const { seed, orderMode } = this.data;
+    const parts = idsOnly
+      ? ["limit=1", "offset=0", "ids_only=1"]
+      : ["limit=" + PAGE_SIZE, "offset=" + offset];
+    this.buildFilterParts().forEach((p) => parts.push(p));
     const mode = idsOnly ? orderMode : orderMode || "random";
     if (!idsOnly) {
       if (mode === "random") parts.push("seed=" + encodeURIComponent(seed || newSeed()));
@@ -470,5 +643,9 @@ Page({
 ,
   onPageTap(e) {
     fx.tap(this, e);
+  },
+
+  onPageMove(e) {
+    fx.move(this, e);
   },
 });
