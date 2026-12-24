@@ -1,12 +1,12 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page recite-page {{stealth ? 'stealth' : ''}}" bindtap="onPageTap">
+<view class="page recite-page {{stealth ? 'stealth' : ''}}" bindtap="onPageTap" bindtouchmove="onPageMove">
   <view wx:if="{{loading}}" class="loading">正在展开诗卷…</view>
 
   <view wx:elif="{{error}}" class="card error-card">
     <view class="section-title">没有连上本地服务</view>
     <view class="small muted">当前服务地址：{{serverUrl || '未设置'}}</view>
-    <view class="net-warn" wx:if="{{subnetMismatch}}">手机 IP（{{localIp}}）与电脑地址（{{serverHost}}）不在同一网段，无法互访。如果电脑连的是这台手机的热点，请确认热点没有开启「AP 隔离」；否则请让手机和电脑连同一个 Wi-Fi，或点「设置服务地址」改成电脑启动窗口显示的局域网地址。</view>
+    <view class="net-warn" wx:if="{{subnetMismatch}}">手机 IP（{{localIp}}）与电脑地址（{{serverHost}}）不在同一网段，无法互访。请先关闭手机的移动数据（5G/4G）和 VPN/代理，再让手机和电脑连同一个 Wi-Fi；手机 Wi-Fi 详情里的 IP 应与电脑前三位一致（例如都是 192.168.79.x）。如果电脑开着移动热点，可点「设置服务地址」填 http://192.168.137.1:8000。</view>
     <view class="error-tip" wx:elif="{{netType && netType !== 'wifi' && !netSameSubnet}}">当前网络：{{netLabel}}。如果电脑连接的是这台手机的热点，可以正常访问；如果电脑连的是别的 Wi-Fi，请让手机也连同一个 Wi-Fi。</view>
     <view class="error-tip" wx:if="{{serverBlocked}}">微信拦截了本地 HTTP 地址（域名校验），小程序已自动改走同 IP 的局域网直连端口，但直连也没成功。请确认电脑启动窗口显示「小程序直连端口 8848」、防火墙允许 Python，或点下面「开启调试模式」后重试。{{error ? '（' + error + '）' : ''}}</view>
     <view class="error-tip" wx:else>① 电脑双击 start_web.bat 并保持窗口开着；② 手机和电脑能互访（同一 Wi-Fi，或电脑连手机热点）；③ 服务地址填电脑启动窗口显示的「局域网」地址，不能填 127.0.0.1。{{error ? '（' + error + '）' : ''}}</view>
@@ -399,6 +399,7 @@
         <text class="q-add" bindtap="toggleQueueAdd">{{queueHas ? '移出诗单' : '＋ 加入诗单'}}</text>
       </view>
       <scroll-view scroll-y class="q-scroll">
+        <view wx:if="{{!queue.length}}" class="empty" style="padding:36rpx 0">诗单还是空的，去诗库按筛选条件添加吧</view>
         <view wx:for="{{queue}}" wx:key="id" class="q-row {{poem && item.id === poem.id ? 'on' : ''}}" data-index="{{index}}" bindtap="jumpQueue">
           <text class="q-idx">{{index + 1}}</text>
           <view class="grow">
@@ -482,6 +483,6 @@
     </view>
   </view>
 
-  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="tapFx" data="{{fxTaps: fxTaps, fxTrail: fxTrail}}" />
   <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
 </view>

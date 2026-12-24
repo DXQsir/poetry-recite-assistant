@@ -8,6 +8,7 @@ const fx = require("../../utils/fx");
 Page({
   data: {
     fxTaps: [],
+    fxTrail: [],
     loading: true,
     error: "",
     serverUrl: "",
@@ -201,13 +202,15 @@ Page({
 
   onShow() {
     rail.refresh(this);
+    this.reloadQueueFromStorage();
     const id = app.globalData.pendingPoemId;
     if (id) {
       app.globalData.pendingPoemId = 0;
       this._pendingPoemId = id;
       this.loadPoem(id);
     }
-    this.syncQuoteFavs();
+    if (!this._shownOnce) this._shownOnce = true;
+    else this.syncQuoteFavs();
     if (app.globalData && app.globalData.openQueueOnShow) {
       app.globalData.openQueueOnShow = false;
       setTimeout(() => this.openQueue(), 120);
@@ -241,9 +244,14 @@ Page({
   load() {
     this.detectNetwork();
     this.setData({ loading: true, error: "", serverBlocked: false, serverUrl: api.getBase() });
+    // 没有待跳转篇目时，随机篇目与 bootstrap 并行请求，减少启动串行等待
+    const preRandom = (!app.globalData.pendingPoemId && !this._pendingPoemId)
+      ? api.get("/api/random-poem").catch(() => null)
+      : null;
     return app
       .ensure()
       .then((boot) => {
+        this._loadedOnce = true;
         this.boot = boot;
         this._boot = boot;
         this.ensureQueue(boot);
@@ -275,8 +283,7 @@ Page({
         if (this._queueFromStorage && q.length && q[qi] && q[qi].id) {
           return this.loadPoem(q[qi].id);
         }
-        return api
-          .get("/api/random-poem")
+        return (preRandom || api.get("/api/random-poem").catch(() => null))
           .then((r) => (r && r.poem ? r.poem.id : 0))
           .catch(() => {
             const first = (boot.featured || [])[0];
@@ -2442,23 +2449,46 @@ clearBlankTimer() {
   initQueue() {
     let saved = null;
     try { saved = wx.getStorageSync(this.queueStorageKey()); } catch (e) {}
-    if (saved && Array.isArray(saved.list) && saved.list.length) {
+    if (saved && Array.isArray(saved.list)) {
       const mode = ["random", "asc", "desc"].indexOf(saved.mode) >= 0 ? saved.mode : "random";
+      const q = saved.list;
+      const curId = this.data.poem ? this.data.poem.id : 0;
+      const curIdx = q.findIndex((p) => p.id === curId);
       this._queueFromStorage = true;
       this.setData({
-        queue: saved.list,
+        queue: q,
         queueMode: mode,
-        queueIndex: Math.max(0, Math.min(saved.list.length - 1, Number(saved.index) || 0))
+        queueIndex: q.length
+          ? (curIdx >= 0 ? curIdx : Math.max(0, Math.min(q.length - 1, Number(saved.index) || 0)))
+          : 0,
+        queueHas: curIdx >= 0
       });
     }
   },
 
+  reloadQueueFromStorage() {
+    let saved = null;
+    try { saved = wx.getStorageSync(this.queueStorageKey()); } catch (e) {}
+    if (!saved || !Array.isArray(saved.list)) return;
+    const q = saved.list;
+    const mode = ["random", "asc", "desc"].indexOf(saved.mode) >= 0 ? saved.mode : "random";
+    const curId = this.data.poem ? this.data.poem.id : 0;
+    const curIdx = q.findIndex((p) => p.id === curId);
+    const idx = curIdx >= 0
+      ? curIdx
+      : Math.max(0, Math.min(Math.max(0, q.length - 1), Number(saved.index) || 0));
+    this._queueFromStorage = true;
+    this.setData({ queue: q, queueMode: mode, queueIndex: idx, queueHas: curIdx >= 0 });
+  },
+
   ensureQueue(boot) {
+    if (this._queueFromStorage) return;
     if ((this.data.queue || []).length) return;
     const featured = ((boot && boot.featured) || []).slice(0, 60).map((p) => ({
       id: p.id, title: p.title, author: p.author || "佚名", dynasty: p.dynasty || ""
     }));
     if (!featured.length) return;
+    this._queueFromStorage = true;
     this.setData({ queue: featured, queueMode: "random", queueIndex: 0 });
     this.saveQueue();
   },
@@ -2468,7 +2498,8 @@ clearBlankTimer() {
       wx.setStorageSync(this.queueStorageKey(), {
         list: this.data.queue || [],
         mode: this.data.queueMode || "random",
-        index: this.data.queueIndex || 0
+        index: this.data.queueIndex || 0,
+        inited: true
       });
     } catch (e) {}
   },
@@ -2476,20 +2507,17 @@ clearBlankTimer() {
   syncQueueWithPoem(poem) {
     if (!poem || !poem.id) return;
     let q = (this.data.queue || []).slice();
-    if (!q.length && this._boot) {
+    if (!q.length && !this._queueFromStorage && this._boot) {
       this.ensureQueue(this._boot);
       q = (this.data.queue || []).slice();
     }
-    let idx = q.findIndex((p) => p.id === poem.id);
+    const idx = q.findIndex((p) => p.id === poem.id);
     if (idx < 0) {
-      if (q.length >= 200) {
-        this.setData({ queueHas: false });
-        return;
-      }
-      q.push({ id: poem.id, title: poem.title, author: poem.author || "佚名", dynasty: poem.dynasty || "" });
-      idx = q.length - 1;
+      // 不在诗单里时不再自动塞进去，保留「加入诗单」入口与按筛选移出的结果
+      this.setData({ queueHas: false });
+      return;
     }
-    this.setData({ queue: q, queueIndex: idx, queueHas: true });
+    this.setData({ queueIndex: idx, queueHas: true });
     this.saveQueue();
   },
 
@@ -2955,5 +2983,9 @@ clearBlankTimer() {
 ,
   onPageTap(e) {
     fx.tap(this, e);
+  },
+
+  onPageMove(e) {
+    fx.move(this, e);
   },
 });
