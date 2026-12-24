@@ -635,6 +635,20 @@ view, text, input, textarea, button, scroll-view, swiper {
 }
 
 
+/* 滑动轨迹：手指滑动拖尾光点 */
+.trail-fx-layer {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9998;
+  pointer-events: none; overflow: hidden;
+}
+.trail-dot {
+  position: absolute; width: 30rpx; height: 30rpx; margin-left: -15rpx; margin-top: -15rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgba(255,214,240,.92) 28%, rgba(236,72,153,.72) 48%, rgba(124,92,255,0) 100%);
+  box-shadow: 0 0 22rpx rgba(236,72,153,.62), 0 0 10rpx rgba(255,255,255,.75);
+  transition: left .08s linear, top .08s linear, opacity .16s ease-out, transform .16s ease-out;
+  will-change: left, top, opacity, transform;
+}
+
 /* 点击特效（全页面波纹） */
 .tap-fx-layer {
   position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9999;

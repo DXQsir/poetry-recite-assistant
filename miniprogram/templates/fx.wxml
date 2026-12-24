@@ -1,4 +1,7 @@
 <template name="tapFx">
+  <view class="trail-fx-layer" wx:if="{{fxTrail && fxTrail.length}}">
+    <view wx:for="{{fxTrail}}" wx:key="id" class="trail-dot" style="left:{{item.x}}px;top:{{item.y}}px;opacity:{{item.o}};transform:scale({{item.s}})"></view>
+  </view>
   <view class="tap-fx-layer" wx:if="{{fxTaps && fxTaps.length}}">
     <view wx:for="{{fxTaps}}" wx:key="id" class="tap-ripple" style="left:{{item.x}}px;top:{{item.y}}px"></view>
   </view>
