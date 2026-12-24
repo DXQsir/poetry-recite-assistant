@@ -47,6 +47,12 @@ def ok(name, cond, detail=""):
 def main():
     t0 = time.time()
     boot = call("/api/bootstrap")
+    net = call("/api/network")
+    ok("局域网地址接口返回当前地址与小程序配置",
+       str(net.get("local_url", "")).endswith(":" + PORT) and
+       str(net.get("lan_url", "")).startswith("http://") and
+       isinstance(net.get("lan_urls"), list) and len(net.get("lan_urls")) >= 1 and
+       isinstance(net.get("miniprogram_config"), dict), net)
     ok("bootstrap 不再下发全量索引", "index" not in boot, list(boot)[:8])
     ok("诗文总量 3340（去重后）", boot["stats"]["poems"] == 3340, boot["stats"]["poems"])
     ok("学段覆盖小学/初中/高中", boot["stats"]["stages"].get("小学") == 120 and

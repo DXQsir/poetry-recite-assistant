@@ -110,6 +110,13 @@ def main():
         page.wait_for_function("document.querySelector('.poem-title') && document.querySelector('.poem-title').innerText.indexOf('静夜思') >= 0", timeout=8000)
         assert page.query_selector("#scrollRail"), "缺少滑动轨迹容器"
         assert page.query_selector("#scrollProgress"), "缺少顶部滚动进度条"
+        assert page.query_selector("#fxTrail"), "缺少鼠标移动拖尾画布"
+        page.mouse.move(260, 260)
+        for step in range(14):
+            page.mouse.move(280 + step * 26, 280 + step * 12)
+            page.wait_for_timeout(16)
+        page.wait_for_timeout(60)
+        assert page.evaluate("() => document.getElementById('fxTrail').toDataURL().length") > 3000, "鼠标移动没有绘制拖尾光效"
         page.evaluate("window.scrollTo(0, 320)")
         page.wait_for_timeout(350)
         pct1 = page.inner_text("#scrollPct")
@@ -373,6 +380,28 @@ def main():
         wait_toast(page, "收藏")
         page.wait_for_timeout(300)
         page.click("#libBatchBar [data-lb='exit']")
+        # 按当前筛选批量加入 / 移出诗单（先重置为空诗单）
+        page.evaluate("localStorage.setItem('poemQueueV1', JSON.stringify({list: [], mode: 'random', index: 0, inited: true}))")
+        page.reload(wait_until="networkidle")
+        page.wait_for_selector("#libQueueAdd")
+        page.select_option("#libDynasty", "先秦")
+        page.wait_for_function("document.getElementById('libCount').innerText.indexOf('共 0 篇') < 0 && document.getElementById('libQueueTotal') && document.getElementById('libQueueTotal').innerText !== '0'", timeout=6000)
+        page.wait_for_timeout(300)
+        q_total = int(page.inner_text("#libQueueTotal"))
+        assert q_total > 0, "先秦筛选结果数为 0"
+        page.click("#libQueueAdd")
+        wait_toast(page, "已按筛选加入")
+        page.wait_for_timeout(250)
+        assert int(page.inner_text("#libQueueCount")) == q_total, "按筛选加入后诗单数量异常"
+        page.click("#libQueueRemove")
+        wait_toast(page, "已按筛选移出")
+        page.wait_for_timeout(250)
+        assert int(page.inner_text("#libQueueCount")) == 0, "按筛选移出后诗单未清空"
+        # 恢复默认：清空测试诗单初始化标记并重新载入页面
+        page.evaluate("localStorage.removeItem('poemQueueV1'); location.reload()")
+        page.wait_for_selector("#libQueueAdd")
+        page.select_option("#libDynasty", "唐")
+        page.wait_for_timeout(700)
         page.click("#libShuffle")
         wait_toast(page, "换一批")
         assert page.query_selector("#libRows .row"), "换一批后列表为空"
@@ -448,11 +477,22 @@ def main():
         page.wait_for_selector("#addPlan")
         # 我的页新顺序与改名（含「我的诗单」）
         titles = page.eval_on_selector_all(".mine-page .section-title h2", "els => els.map(e => e.textContent.trim())")
-        expected_titles = ["我的诗单", "近 7 天背诵", "我创建的计划", "我获得的成就", "我收藏的诗文", "我收藏的诗句",
-                           "我添加的诗文", "我收藏的名言", "我添加的名言", "我发布的动态", "我背诵的记录", "系统评测"]
+        expected_titles = ["近 7 天背诵", "我创建的诗单", "我创建的计划", "我获得的成就", "我收藏的诗文", "我收藏的诗句",
+                           "我添加的诗文", "我收藏的名言", "我添加的名言", "我发布的动态", "我背诵的记录", "互动设置", "系统评测"]
         assert titles == expected_titles, "我的页板块顺序/名称异常：%s" % titles
+        page_order = page.evaluate("() => { const t = (s) => document.querySelector('.mine-page').innerText.indexOf(s); return [t('我背诵的记录'), t('互动设置'), t('系统评测')]; }")
+        assert page_order[0] < page_order[1] < page_order[2], "互动设置位置异常：%s" % page_order
         fold_keys = page.evaluate("() => Array.from(document.querySelectorAll('[data-fold]')).map(x => x.dataset.fold)")
-        assert all(k in fold_keys for k in ("plan", "ach", "poem", "line", "custom", "quote", "myquote", "post", "records", "metrics")), fold_keys
+        assert all(k in fold_keys for k in ("queue", "plan", "ach", "poem", "line", "custom", "quote", "myquote", "post", "records", "fx", "metrics")), fold_keys
+        page.click("[data-fold='queue']")
+        assert page.evaluate("() => document.getElementById('fold-queue').hidden === true"), "我创建的诗单不能收起"
+        page.click("[data-fold='queue']")
+        assert page.evaluate("() => document.getElementById('fold-queue').hidden === false"), "我创建的诗单不能展开"
+        assert page.query_selector("#fold-fx #fxRailSwitch"), "互动设置缺少滑动轨迹开关"
+        page.click("[data-fold='fx']")
+        assert page.evaluate("() => document.getElementById('fold-fx').hidden === true"), "互动设置不能收起"
+        page.click("[data-fold='fx']")
+        assert page.evaluate("() => document.getElementById('fold-fx').hidden === false"), "互动设置不能展开"
         assert page.query_selector(".mine-page .act-foot"), "近 7 天背诵缺少底部小结"
         assert page.query_selector("#favBatchBar") and page.query_selector("#favRows .mine-fav-check"), "我收藏的诗文缺少批量自选"
         assert page.query_selector("[data-fold='custom']") and page.query_selector("[data-fold='post']"), "缺少我添加的诗文/我发布的动态板块"
