@@ -70,7 +70,7 @@
     postDetail: null,
     postDetailReplyOpen: false,
     detail: null,
-    mineFold: { poem: false, line: false, quote: false, ach: false, metrics: false, records: false },
+    mineFold: { poem: false, line: false, quote: false, ach: false, fx: false, metrics: false, records: false },
     lastKey: ""
   };
 
@@ -125,7 +125,7 @@
   function readPoemQueue() {
     try {
       var saved = JSON.parse(localStorage.getItem("poemQueueV1") || "null");
-      if (saved && Array.isArray(saved.list) && saved.list.length) {
+      if (saved && Array.isArray(saved.list) && (saved.list.length || saved.inited)) {
         return { list: saved.list, mode: ["random", "asc", "desc"].indexOf(saved.mode) >= 0 ? saved.mode : "random", index: Number(saved.index) || 0 };
       }
     } catch (e) {}
@@ -134,22 +134,24 @@
   function writePoemQueue() {
     var q = state.poemQueue || [];
     try {
-      localStorage.setItem("poemQueueV1", JSON.stringify({ list: q, mode: state.poemQueueMode || "random", index: state.poemQueueIndex || 0 }));
+      localStorage.setItem("poemQueueV1", JSON.stringify({ list: q, mode: state.poemQueueMode || "random", index: state.poemQueueIndex || 0, inited: true }));
     } catch (e) {}
   }
   function ensurePoemQueue() {
-    if (state.poemQueue && state.poemQueue.length) return state.poemQueue;
+    if (state.poemQueue && (state.poemQueue.length || state._queueInited)) return state.poemQueue;
     var saved = readPoemQueue();
     if (saved) {
       state.poemQueue = saved.list;
       state.poemQueueMode = saved.mode;
-      state.poemQueueIndex = Math.max(0, Math.min(saved.list.length - 1, saved.index));
+      state.poemQueueIndex = saved.list.length ? Math.max(0, Math.min(saved.list.length - 1, saved.index)) : 0;
+      state._queueInited = true;
     } else if (state.boot && Array.isArray(state.boot.featured) && state.boot.featured.length) {
       state.poemQueue = state.boot.featured.slice(0, 60).map(function (p) {
         return { id: p.id, title: p.title, author: p.author || "佚名", dynasty: p.dynasty || "" };
       });
       state.poemQueueMode = "random";
       state.poemQueueIndex = 0;
+      state._queueInited = true;
       writePoemQueue();
     } else {
       state.poemQueue = [];
@@ -157,6 +159,50 @@
       state.poemQueueIndex = 0;
     }
     return state.poemQueue;
+  }
+  function queueAddPoems(items) {
+    var list = ensurePoemQueue().slice();
+    var seen = {};
+    list.forEach(function (x) { seen[Number(x.id)] = true; });
+    var added = 0, skipped = 0;
+    (items || []).forEach(function (p) {
+      var id = Number(p && p.id) || 0;
+      if (!id) return;
+      if (seen[id]) { skipped += 1; return; }
+      seen[id] = true;
+      list.push({ id: id, title: p.title || "", author: p.author || "佚名", dynasty: p.dynasty || "" });
+      added += 1;
+    });
+    if (added) {
+      state.poemQueue = list;
+      state._queueInited = true;
+      writePoemQueue();
+    }
+    return { added: added, skipped: skipped, total: ensurePoemQueue().length };
+  }
+  function queueRemoveIds(ids) {
+    var drop = {};
+    (ids || []).forEach(function (id) { var n = Number(id) || 0; if (n) drop[n] = true; });
+    var list = ensurePoemQueue().slice();
+    var keep = list.filter(function (x) { return !drop[Number(x.id)]; });
+    var removed = list.length - keep.length;
+    if (removed) {
+      state.poemQueue = keep;
+      state._queueInited = true;
+      state.poemQueueIndex = Math.max(0, Math.min(Math.max(0, keep.length - 1), Number(state.poemQueueIndex) || 0));
+      writePoemQueue();
+    }
+    return { removed: removed, total: ensurePoemQueue().length };
+  }
+  function queueMatchesCount(ids) {
+    var drop = {};
+    (ids || []).forEach(function (id) { drop[Number(id)] = true; });
+    return ensurePoemQueue().filter(function (x) { return drop[Number(x.id)]; }).length;
+  }
+  function queueCurrentCount() {
+    if (state.poemQueue && (state.poemQueue.length || state._queueInited)) return state.poemQueue.length;
+    var saved = readPoemQueue();
+    return saved ? saved.list.length : 0;
   }
   function queueShuffle(arr) {
     var a = arr.slice();
@@ -863,14 +909,8 @@
     var pq = ensurePoemQueue();
     var pidx = -1;
     for (var pi = 0; pi < pq.length; pi++) { if (pq[pi].id === poem.id) { pidx = pi; break; } }
-    if (pidx < 0 && pq.length < 200) {
-      pq.push({ id: poem.id, title: poem.title, author: poem.author || "佚名", dynasty: poem.dynasty || "" });
-      pidx = pq.length - 1;
-      state.poemQueueIndex = pidx;
-      writePoemQueue();
-    } else if (pidx >= 0) {
-      state.poemQueueIndex = pidx;
-    }
+    if (pidx >= 0) state.poemQueueIndex = pidx;
+    var poemInQueue = pidx >= 0;
     var starred = state.favorites.has(poem.id);
     var hide = state.hideMode;
     var html = '<div class="page recite-scene' + (hide ? " hide-mode" : "") + (state.stealth ? " stealth" : "") + '">' +
@@ -885,7 +925,8 @@
       (poem.custom ? "" : '<button class="star ' + (starred ? "on" : "") + '" id="starBtn" aria-label="收藏">' + (starred ? "★" : "☆") + "</button>") +
       '<button class="chip another" id="another">换一首</button>' +
       '<button class="chip lucky-chip" id="luckyBtn">今日诗签</button>' +
-      '<button class="chip queue-btn" id="queueBtn">📃 诗单列表 ' + (state.poemQueue || []).length + '</button>' +
+      '<button class="chip queue-btn" id="queueToggleBtn">' + (poemInQueue ? "✓ 在诗单中" : "＋ 加入诗单") + '</button>' +
+      '<button class="chip queue-btn" id="queueBtn">📃 诗单列表 ' + pq.length + '</button>' +
       "</div></div>" +
       '<div class="poem-main">' +
       '<div class="poem-tools">' +
@@ -957,6 +998,29 @@
     if (luckyBtn) luckyBtn.addEventListener("click", openLucky);
     var queueBtn = document.getElementById("queueBtn");
     if (queueBtn) queueBtn.addEventListener("click", openQueueModal);
+    var queueToggleBtn = document.getElementById("queueToggleBtn");
+    if (queueToggleBtn) queueToggleBtn.addEventListener("click", function () {
+      var list = ensurePoemQueue().slice();
+      var at = -1;
+      for (var qi = 0; qi < list.length; qi++) { if (Number(list[qi].id) === Number(poem.id)) { at = qi; break; } }
+      if (at >= 0) {
+        if (list.length <= 1) return toast("诗单至少保留一首");
+        list.splice(at, 1);
+        state.poemQueue = list;
+        state._queueInited = true;
+        state.poemQueueIndex = Math.max(0, Math.min(list.length - 1, Number(state.poemQueueIndex) || 0));
+        writePoemQueue();
+        toast("已移出诗单");
+      } else {
+        list.push({ id: poem.id, title: poem.title, author: poem.author || "佚名", dynasty: poem.dynasty || "" });
+        state.poemQueue = list;
+        state._queueInited = true;
+        state.poemQueueIndex = list.length - 1;
+        writePoemQueue();
+        toast("已加入诗单，共 " + list.length + " 篇");
+      }
+      render();
+    });
     var planBtn = document.getElementById("poemPlanBtn");
     if (planBtn) planBtn.addEventListener("click", function () {
       openPlanPickModal({ poemIds: [poem.id], action: "add" });
@@ -3156,6 +3220,8 @@
       '<button class="chip" type="button" data-lb="none">取消全选</button>' +
       '<button class="chip" type="button" data-lb="fav">★ 收藏所选</button>' +
       '<button class="chip" type="button" data-lb="unfav">取消收藏</button>' +
+      '<button class="chip" type="button" data-lb="qadd">＋ 加入诗单</button>' +
+      '<button class="chip" type="button" data-lb="qremove">− 移出诗单</button>' +
       '<button class="chip" type="button" data-lb="plan">＋ 加入计划</button>' +
       '<button class="chip" type="button" data-lb="unplan">从计划移除</button>' +
       '<button class="chip ghost" type="button" data-lb="exit">退出批量</button>' +
@@ -3277,6 +3343,13 @@
       '<div class="filter-foot"><div class="active-tags" id="libActiveTags"></div>' +
       '<button class="link-btn filter-reset" id="libReset">清空筛选</button></div>' +
       "</div>" +
+      '<div class="queue-filter-strip">' +
+      '<div class="queue-filter-info"><b>按当前筛选加入 / 移出诗单</b>' +
+      '<span class="sub">当前筛选 <em id="libQueueTotal">0</em> 篇 · 我的诗单 <em id="libQueueCount">' + queueCurrentCount() + '</em> 篇</span></div>' +
+      '<div class="queue-filter-btns">' +
+      '<button type="button" class="btn small primary" id="libQueueAdd">＋ 全部加入诗单</button>' +
+      '<button type="button" class="btn small ghost" id="libQueueRemove">− 按筛选移出</button>' +
+      "</div></div>" +
       '<div class="custom-strip" id="customStrip">' +
       '<div class="custom-head"><div><b>我的自背篇目</b><span class="sub">粘贴、语音输入、拍照或上传文件识别，添加你想背的文字</span></div>' +
       '<button class="btn small primary" id="addCustomBtn">＋ 添加自背篇目</button></div>' +
@@ -3362,6 +3435,56 @@
       state.lib = { q: "", stage: "", dynasty: "", author: "", emotion: "", genre: "", featured: "", seed: newSeed(), offset: 0, loading: false, total: 0, batch: false, sel: {} };
       renderLibrary();
     });
+    function paintLibQueueUI() {
+      var totalEl = document.getElementById("libQueueTotal");
+      if (totalEl) totalEl.textContent = state.lib.total || 0;
+      var cntEl = document.getElementById("libQueueCount");
+      if (cntEl) cntEl.textContent = queueCurrentCount();
+    }
+    paintLibQueueUI();
+    function fetchLibCompact() {
+      return api("/api/poems?" + libFilterQuery("compact=1")).then(function (res) { return res.items || []; });
+    }
+    var libQueueAddBtn = document.getElementById("libQueueAdd");
+    if (libQueueAddBtn) libQueueAddBtn.addEventListener("click", function () {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "正在加入…";
+      fetchLibCompact().then(function (items) {
+        btn.disabled = false;
+        btn.textContent = "＋ 全部加入诗单";
+        if (!items.length) return toast("当前筛选没有匹配的诗文");
+        var r = queueAddPoems(items);
+        paintLibQueueUI();
+        toast(r.added ? "已按筛选加入 " + r.added + " 篇，诗单共 " + r.total + " 篇（" + r.skipped + " 篇已存在）" : "这 " + r.skipped + " 篇已经全部在诗单里了");
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = "＋ 全部加入诗单";
+        toast(err.message);
+      });
+    });
+    var libQueueRemoveBtn = document.getElementById("libQueueRemove");
+    if (libQueueRemoveBtn) libQueueRemoveBtn.addEventListener("click", function () {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "正在核对…";
+      fetchLibCompact().then(function (items) {
+        btn.disabled = false;
+        btn.textContent = "− 按筛选移出";
+        var ids = items.map(function (p) { return Number(p.id); }).filter(Boolean);
+        if (!ids.length) return toast("当前筛选没有匹配的诗文");
+        if (!queueMatchesCount(ids)) return toast("当前筛选的诗文都不在诗单里");
+        var r = queueRemoveIds(ids);
+        paintLibQueueUI();
+        toast("已按筛选移出 " + r.removed + " 篇，诗单剩余 " + r.total + " 篇");
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = "− 按筛选移出";
+        toast(err.message);
+      });
+    });
     var batchBar = document.getElementById("libBatchBar");
     if (batchBar) batchBar.addEventListener("click", function (e) {
       var btn = e.target.closest ? e.target.closest("[data-lb]") : null;
@@ -3421,6 +3544,31 @@
       }
       if (act === "unplan") {
         openPlanPickModal({ poemIds: ids, action: "remove" });
+        return;
+      }
+      if (act === "qadd" || act === "qremove") {
+        var selMap = {};
+        ids.forEach(function (id) { selMap[id] = true; });
+        btn.disabled = true;
+        api("/api/poems?" + libFilterQuery("compact=1")).then(function (res) {
+          btn.disabled = false;
+          var chosen = (res.items || []).filter(function (p) { return selMap[Number(p.id)]; });
+          if (!chosen.length) return toast("选中的篇目不在当前筛选结果里，请重新选择");
+          if (act === "qadd") {
+            var r1 = queueAddPoems(chosen);
+            paintLibQueueUI();
+            toast("已选 " + r1.added + " 篇加入诗单" + (r1.skipped ? "（" + r1.skipped + " 篇已存在）" : ""));
+          } else {
+            var hit = queueMatchesCount(ids);
+            if (!hit) return toast("所选篇目都不在诗单里");
+            var r2 = queueRemoveIds(ids);
+            paintLibQueueUI();
+            toast("已从诗单移出 " + r2.removed + " 篇");
+          }
+          state.lib.sel = {};
+          syncLibChecks();
+          paintLibBatchBar();
+        }).catch(function (err) { btn.disabled = false; toast(err.message); });
       }
     });
     document.getElementById("addCustomBtn").addEventListener("click", function () { openCustomModal(null); });
@@ -3775,6 +3923,8 @@
       state.lib.offset += res.items.length;
       var countEl = document.getElementById("libCount");
       if (countEl) countEl.textContent = (state.lib.featured ? "精选 " : "") + "共 " + res.total + " 篇";
+      var queueTotalEl = document.getElementById("libQueueTotal");
+      if (queueTotalEl) queueTotalEl.textContent = res.total;
       var pager = document.getElementById("libPager");
       pager.innerHTML = res.has_more ? '<button class="btn" id="moreBtn">加载更多</button>' : (res.total ? '<span class="sub">已经到底啦</span>' : "");
       if (res.has_more) {
@@ -4950,7 +5100,7 @@
     var ach = p.achievements || { items: [], groups: [], earned_count: 0, total: 0 };
     function fold(key) { return key; }
     if (!state.mineFold) state.mineFold = {};
-    ["plan", "ach", "poem", "line", "custom", "quote", "myquote", "post", "records", "metrics"].forEach(function (k) {
+    ["queue", "plan", "ach", "poem", "line", "custom", "quote", "myquote", "post", "records", "fx", "metrics"].forEach(function (k) {
       if (state.mineFold[k] === undefined) state.mineFold[k] = false;
     });
 
@@ -5057,18 +5207,18 @@
       " ｜ ✍️ 默写 " + (st.text_count || 0) + " 次 · " + fmtDuration(st.text_seconds || 0) +
       " ｜ 🧩 挖空 " + (st.blank_count || 0) + " 次 ｜ ⭐ 平均 " + (st.avg_all || 0) + " 分</div></div>" +
       '<button class="btn small ghost" id="editNick">改昵称</button></div>' +
-      '<div class="card fx-card"><h3>互动设置</h3>' +
-      '<div class="fx-row"><div><b>滑动轨迹</b><small>页面右侧显示阅读进度轨迹</small></div><button type="button" class="fx-switch' + (railOnNow ? " on" : "") + '" id="fxRailSwitch" aria-label="滑动轨迹开关"></button></div>' +
-      '<div class="fx-row"><div><b>点击特效</b><small>点击页面时出现水波纹反馈</small></div><button type="button" class="fx-switch' + (tapOnNow ? " on" : "") + '" id="fxTapSwitch" aria-label="点击特效开关"></button></div></div>' +
-      '<div class="section-title"><h2>我的诗单</h2><span>共 ' + wq.length + ' 篇</span></div>' +
-      '<div class="card mine-queue-card">' + (wqRows ? '<div class="mine-queue-list">' + wqRows + '</div>' : '<div class="empty">诗单还是空的，去背诵页把喜欢的诗文加入诗单吧</div>') + '</div>' +
 
       // 1. 近 7 天背诵
       '<div class="section-title"><h2>近 7 天背诵</h2><span>每天坚持一点点</span></div>' +
       '<div class="card activity-card">' + activityHTML(p.activity || []) +
       '<div class="act-foot"><span>🔥 连续打卡 ' + (st.streak_days || 0) + ' 天</span><span>共背 ' + (st.study_days || 0) + ' 天</span><span>🎯 今日 ' + (st.today_count || 0) + ' 次</span></div></div>' +
 
-      // 2. 我创建的计划
+      // 2. 我创建的诗单（可收起）
+      foldSection("queue", "我创建的诗单", "共 " + wq.length + " 篇",
+        '<div class="card mine-queue-card">' + (wqRows ? '<div class="mine-queue-list">' + wqRows + '</div>' : '<div class="empty">诗单还是空的，去诗库按筛选条件添加篇目吧</div>') + '</div>',
+        "诗单还是空的，去诗库按筛选条件添加篇目吧") +
+
+      // 3. 我创建的计划
       '<div class="section-title"><h2>我创建的计划</h2>' +
       '<div class="sec-tools"><span>' + (st.active_plan_count || 0) + ' 个进行中 · 共 ' + plans.length + ' 个</span>' +
       '<button class="btn small primary" id="addPlan">＋ 新建计划</button>' +
@@ -5094,7 +5244,13 @@
       foldSection("post", "我发布的动态", (p.my_posts || []).length + " 条", postBody, "还没有发布过动态，去「动态」写两句背诵感受吧") +
       // 10. 我背诵的记录
       foldSection("records", "我背诵的记录", allRecords.length + " 条", recBody, "还没有背诵记录") +
-      // 11. 系统评测
+      // 11. 互动设置（可收起）
+      foldSection("fx", "互动设置", "2 项",
+        '<div class="card fx-card">' +
+        '<div class="fx-row"><div><b>滑动轨迹</b><small>鼠标 / 手指移动时带拖尾光效，页面右侧同步显示阅读进度</small></div><button type="button" class="fx-switch' + (railOnNow ? " on" : "") + '" id="fxRailSwitch" aria-label="滑动轨迹开关"></button></div>' +
+        '<div class="fx-row"><div><b>点击特效</b><small>点击页面时出现水波纹反馈</small></div><button type="button" class="fx-switch' + (tapOnNow ? " on" : "") + '" id="fxTapSwitch" aria-label="点击特效开关"></button></div></div>',
+        "") +
+      // 12. 系统评测
       foldSection("metrics", "系统评测", "指标概览",
         '<div class="card metrics">' +
         metric("宏平均 F1", f1, (f1 * 100).toFixed(2) + "%") +
@@ -5110,6 +5266,7 @@
     if (fxRailBtn) fxRailBtn.addEventListener("click", function () {
       var on = !fxRailOn(); setFxFlag(FX_KEY_RAIL, on);
       fxRailBtn.classList.toggle("on", on); if (state.paintScroll) state.paintScroll();
+      if (!on && window.__fxTrailClear) window.__fxTrailClear();
       toast(on ? "已开启滑动轨迹" : "已关闭滑动轨迹");
     });
     var fxTapBtn = document.getElementById("fxTapSwitch");
@@ -5832,6 +5989,138 @@
       if (e.target === document || e.target === document.documentElement || e.target === document.body) closeToolMenus();
     }, true);
     window.addEventListener("resize", closeToolMenus);
+    // 滑动轨迹：鼠标 / 手指移动时的流光拖尾（与右侧阅读进度轨迹共用「滑动轨迹」开关）
+    (function initFxTrail() {
+      var canvas = document.getElementById("fxTrail");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var pts = [], sparks = [], running = false, lastPush = 0;
+      var LIFE = 680, SPARK_LIFE = 620;
+      function resize() {
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener("resize", resize);
+      function clearTrail() {
+        pts = []; sparks = []; running = false;
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      }
+      window.__fxTrailClear = clearTrail;
+      function mixColor(life) {
+        // 头部偏桃粉、尾部偏紫，随生命平滑过渡
+        var t = Math.max(0, Math.min(1, life));
+        var r = Math.round(124 + (236 - 124) * t);
+        var g = Math.round(92 + (72 - 92) * t);
+        var bl = Math.round(255 + (153 - 255) * t);
+        return r + "," + g + "," + bl;
+      }
+      function spawnSparks(x, y, now) {
+        for (var k = 0; k < 2; k++) {
+          var ang = Math.random() * Math.PI * 2;
+          var sp = 16 + Math.random() * 42;
+          sparks.push({
+            x: x, y: y, t: now,
+            vx: Math.cos(ang) * sp + (Math.random() - 0.5) * 18,
+            vy: Math.sin(ang) * sp + 10 + Math.random() * 20,
+            rad: 1.4 + Math.random() * 2.6,
+            life: SPARK_LIFE * (0.55 + Math.random() * 0.45)
+          });
+        }
+        if (sparks.length > 46) sparks.splice(0, sparks.length - 46);
+      }
+      function draw(now) {
+        if (!fxRailOn()) { clearTrail(); return; }
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        var alive = pts.filter(function (p) { return now - p.t < LIFE; });
+        pts = alive;
+        sparks = sparks.filter(function (s) { return now - s.t < s.life; });
+        if (!alive.length && !sparks.length) { running = false; return; }
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        if (alive.length > 1) {
+          // 外发光底层
+          for (var i = 1; i < alive.length; i++) {
+            var a0 = alive[i - 1], b0 = alive[i];
+            var lf0 = Math.max(0, 1 - (now - b0.t) / LIFE);
+            ctx.beginPath();
+            ctx.moveTo(a0.x, a0.y);
+            ctx.lineTo(b0.x, b0.y);
+            ctx.strokeStyle = "rgba(" + mixColor(lf0) + "," + (lf0 * 0.20).toFixed(3) + ")";
+            ctx.lineWidth = 10 + lf0 * 16;
+            ctx.shadowBlur = 24 * lf0;
+            ctx.shadowColor = "rgba(236,72,153," + (lf0 * 0.55).toFixed(3) + ")";
+            ctx.stroke();
+          }
+          // 主拖尾流光
+          ctx.shadowBlur = 0;
+          for (var i2 = 1; i2 < alive.length; i2++) {
+            var a = alive[i2 - 1], b = alive[i2];
+            var life = Math.max(0, 1 - (now - b.t) / LIFE);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = "rgba(" + mixColor(life) + "," + (0.18 + life * 0.74).toFixed(3) + ")";
+            ctx.lineWidth = 1.2 + life * 4.8;
+            ctx.shadowBlur = 14 * life;
+            ctx.shadowColor = "rgba(236,72,153," + (life * 0.62).toFixed(3) + ")";
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
+          // 头部光球
+          var head = alive[alive.length - 1];
+          var hlf = Math.max(0.2, 1 - (now - head.t) / LIFE);
+          var hr = 8 + hlf * 12;
+          var hg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, hr);
+          hg.addColorStop(0, "rgba(255,255,255," + (hlf * 0.96).toFixed(3) + ")");
+          hg.addColorStop(0.28, "rgba(255,214,240," + (hlf * 0.76).toFixed(3) + ")");
+          hg.addColorStop(0.62, "rgba(236,72,153," + (hlf * 0.42).toFixed(3) + ")");
+          hg.addColorStop(1, "rgba(124,92,255,0)");
+          ctx.beginPath();
+          ctx.fillStyle = hg;
+          ctx.arc(head.x, head.y, hr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 星屑粒子
+        for (var j = 0; j < sparks.length; j++) {
+          var s = sparks[j];
+          var age = (now - s.t) / s.life;
+          var sa = Math.max(0, 1 - age);
+          var sx = s.x + s.vx * (now - s.t) / 1000;
+          var sy = s.y + s.vy * (now - s.t) / 1000 + 28 * age * age;
+          var sr = s.rad * (0.5 + sa * 0.8);
+          ctx.beginPath();
+          ctx.fillStyle = "rgba(255," + Math.round(190 + 55 * sa) + ",246," + (sa * 0.9).toFixed(3) + ")";
+          ctx.shadowBlur = 12 * sa;
+          ctx.shadowColor = "rgba(236,72,153," + (sa * 0.6).toFixed(3) + ")";
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+        requestAnimationFrame(draw);
+      }
+      function pushPoint(x, y) {
+        if (!fxRailOn()) return;
+        var now = performance.now();
+        if (now - lastPush < 12) return;
+        lastPush = now;
+        pts.push({ x: x, y: y, t: now });
+        if (pts.length > 36) pts.shift();
+        spawnSparks(x, y, now);
+        if (!running) { running = true; requestAnimationFrame(draw); }
+      }
+      document.addEventListener("pointermove", function (e) {
+        if (e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+        pushPoint(e.clientX || 0, e.clientY || 0);
+      }, { passive: true });
+      document.addEventListener("touchmove", function (e) {
+        var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+        if (!t) return;
+        pushPoint(t.clientX || 0, t.clientY || 0);
+      }, { passive: true });
+    })();
     var sp = document.getElementById("scrollProgress");
     var rail = document.getElementById("scrollRail");
     var thumb = document.getElementById("scrollThumb");
