@@ -86,6 +86,7 @@ const SECTION_LISTS = {
 Page({
   data: {
     fxTaps: [],
+    fxTrail: [],
     loading: true,
     error: "",
     nick: "诗友",
@@ -119,8 +120,8 @@ Page({
     selCount: 0,
     selAll: false,
     fold: {
-      plan: false, ach: false, poem: false, line: false, custom: false,
-      quote: false, myquote: false, post: false, records: false, metrics: false
+      queue: false, plan: false, ach: false, poem: false, line: false, custom: false,
+      quote: false, myquote: false, post: false, records: false, fx: false, metrics: false
     },
     showNick: false,
     nickDraft: "",
@@ -151,7 +152,7 @@ Page({
   onFxRailChange(e) {
     const on = !!(e.detail && e.detail.value);
     fx.setRail(on);
-    this.setData({ fxRail: on });
+    this.setData({ fxRail: on, fxTrail: [] });
     rail.refresh(this);
     app.toast(on ? "已开启滑动轨迹" : "已关闭滑动轨迹");
   },
@@ -699,8 +700,12 @@ Page({
     this.setData({ nickDraft: e.detail.value });
   },
 
-  saveNick() {
-    const nick = (this.data.nickDraft || "").trim();
+  saveNick(e) {
+    let raw = this.data.nickDraft;
+    const dv = e && e.detail ? e.detail.value : undefined;
+    if (typeof dv === "string") raw = dv;
+    else if (dv && typeof dv === "object" && typeof dv.nick === "string") raw = dv.nick;
+    const nick = (raw || "").trim();
     if (!nick) {
       app.toast("昵称不能为空");
       return;
@@ -790,5 +795,9 @@ Page({
 ,
   onPageTap(e) {
     fx.tap(this, e);
+  },
+
+  onPageMove(e) {
+    fx.move(this, e);
   },
 });

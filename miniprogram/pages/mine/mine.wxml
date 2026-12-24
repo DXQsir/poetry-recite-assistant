@@ -1,6 +1,6 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page" bindtap="onPageTap">
+<view class="page" bindtap="onPageTap" bindtouchmove="onPageMove">
   <view wx:if="{{loading}}" class="loading">正在整理…</view>
 
   <view wx:elif="{{error}}" class="card">
@@ -36,44 +36,6 @@
       </view>
     </view>
 
-    <!-- 互动设置：滑动轨迹 / 点击特效 开关 -->
-    <view class="card fx-card">
-      <view class="section-title">互动设置</view>
-      <view class="fx-row">
-        <view class="grow">
-          <view class="fx-name">滑动轨迹</view>
-          <view class="small muted">页面右侧显示阅读进度轨迹</view>
-        </view>
-        <switch checked="{{fxRail}}" bindchange="onFxRailChange" color="#7c5cff" />
-      </view>
-      <view class="fx-row">
-        <view class="grow">
-          <view class="fx-name">点击特效</view>
-          <view class="small muted">点击页面时出现水波纹反馈</view>
-        </view>
-        <switch checked="{{fxTap}}" bindchange="onFxTapChange" color="#7c5cff" />
-      </view>
-    </view>
-
-    <!-- 我的诗单列表 -->
-    <view class="card mine-queue-card">
-      <view class="row-between">
-        <view class="section-title" style="margin:0">我的诗单 <text class="fold-count">{{poemQueueTotal}} 篇</text></view>
-        <view class="small queue-manage" bindtap="openQueueManage">管理全部 ›</view>
-      </view>
-      <scroll-view scroll-y class="mine-queue-scroll" wx:if="{{poemQueue.length}}">
-        <view wx:for="{{poemQueue}}" wx:key="id" class="mine-queue-row" data-id="{{item.id}}" bindtap="openQueuePoem">
-          <text class="q-idx">{{index + 1}}</text>
-          <view class="grow">
-            <view class="q-title ellipsis">{{item.title}}</view>
-            <view class="q-sub">{{item.author}} · {{item.dynasty}}</view>
-          </view>
-          <text class="q-go">背诵 ›</text>
-        </view>
-      </scroll-view>
-      <view wx:else class="small muted" style="padding:14rpx 0">诗单还是空的，去背诵页把喜欢的诗文加入诗单吧。</view>
-    </view>
-
     <!-- 1. 近 7 天背诵 -->
     <view class="card">
       <view class="row-between">
@@ -93,7 +55,31 @@
       </view>
     </view>
 
-    <!-- 2. 我创建的计划 -->
+    <!-- 2. 我创建的诗单（可收起） -->
+    <view class="card mine-queue-card fold-card">
+      <view class="row-between fold-head" data-key="queue" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">我创建的诗单 <text class="fold-count">{{poemQueueTotal}} 篇</text></view>
+        <view class="row" style="gap:16rpx">
+          <view class="small queue-manage" catchtap="openQueueManage">管理全部 ›</view>
+          <view class="fold-btn">{{fold.queue ? '展开 ▾' : '收起 ▴'}}</view>
+        </view>
+      </view>
+      <block wx:if="{{!fold.queue}}">
+        <scroll-view scroll-y class="mine-queue-scroll" wx:if="{{poemQueue.length}}">
+          <view wx:for="{{poemQueue}}" wx:key="id" class="mine-queue-row" data-id="{{item.id}}" bindtap="openQueuePoem">
+            <text class="q-idx">{{index + 1}}</text>
+            <view class="grow">
+              <view class="q-title ellipsis">{{item.title}}</view>
+              <view class="q-sub">{{item.author}} · {{item.dynasty}}</view>
+            </view>
+            <text class="q-go">背诵 ›</text>
+          </view>
+        </scroll-view>
+        <view wx:else class="small muted" style="padding:14rpx 0">诗单还是空的，去诗库按筛选条件添加篇目吧。</view>
+      </block>
+    </view>
+
+    <!-- 3. 我创建的计划 -->
     <view class="card plan-card fold-card">
       <view class="row-between fold-head" data-key="plan" bindtap="toggleFold">
         <view class="section-title" style="margin:0">我创建的计划 <text class="fold-count">{{plans.length}} 个</text></view>
@@ -329,7 +315,31 @@
       </block>
     </view>
 
-    <!-- 11. 系统评测（最后） -->
+    <!-- 互动设置：滑动轨迹 / 点击特效 开关（可收起） -->
+    <view class="card fx-card fold-card">
+      <view class="row-between fold-head" data-key="fx" bindtap="toggleFold">
+        <view class="section-title" style="margin:0">互动设置 <text class="fold-count">2 项</text></view>
+        <view class="fold-btn">{{fold.fx ? '展开 ▾' : '收起 ▴'}}</view>
+      </view>
+      <block wx:if="{{!fold.fx}}">
+        <view class="fx-row">
+          <view class="grow">
+            <view class="fx-name">滑动轨迹</view>
+            <view class="small muted">鼠标 / 手指滑动时带拖尾光效，页面右侧显示阅读进度轨迹</view>
+          </view>
+          <switch checked="{{fxRail}}" bindchange="onFxRailChange" color="#7c5cff" />
+        </view>
+        <view class="fx-row">
+          <view class="grow">
+            <view class="fx-name">点击特效</view>
+            <view class="small muted">点击页面时出现水波纹反馈</view>
+          </view>
+          <switch checked="{{fxTap}}" bindchange="onFxTapChange" color="#7c5cff" />
+        </view>
+      </block>
+    </view>
+
+    <!-- 12. 系统评测（最后） -->
     <view class="card fold-card">
       <view class="row-between fold-head" data-key="metrics" bindtap="toggleFold">
         <view class="section-title" style="margin:0">系统评测 <text class="fold-count">3 项指标</text></view>
@@ -382,16 +392,18 @@
   <!-- 改昵称 -->
   <view class="mask" wx:if="{{showNick}}" bindtap="closeNick">
     <view class="sheet" catchtap="noop">
+      <form bindsubmit="saveNick">
       <view class="sheet-title">改个昵称</view>
-      <input class="input" placeholder="最多 12 个字" value="{{nickDraft}}" bindinput="onNickInput" maxlength="12" />
+      <input class="input" name="nick" placeholder="最多 12 个字" value="{{nickDraft}}" bindinput="onNickInput" bindblur="onNickInput" confirm-type="done" bindconfirm="saveNick" maxlength="12" />
       <view class="small muted" style="margin-top:10rpx">保存后，你之前发过的动态与回复会一起换成新昵称。</view>
       <view class="row" style="gap:16rpx;margin-top:22rpx">
         <button class="btn ghost grow" bindtap="closeNick">取消</button>
-        <button class="btn accent grow" bindtap="saveNick">保存</button>
+        <button class="btn accent grow" form-type="submit">保存</button>
       </view>
+      </form>
     </view>
   </view>
 
-  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="tapFx" data="{{fxTaps: fxTaps, fxTrail: fxTrail}}" />
   <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
 </view>
