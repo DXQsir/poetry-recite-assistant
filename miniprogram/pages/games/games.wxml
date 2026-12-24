@@ -1,6 +1,6 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page games-page" bindtap="onPageTap">
+<view class="page games-page" bindtap="onPageTap" bindtouchmove="onPageMove">
   <view wx:if="{{loading}}" class="loading">正在准备玩法…</view>
 
   <!-- 玩法首页 -->
@@ -107,6 +107,6 @@
       </view>
     </view>
   </block>
-  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="tapFx" data="{{fxTaps: fxTaps, fxTrail: fxTrail}}" />
   <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
 </view>

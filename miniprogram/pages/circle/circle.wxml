@@ -1,6 +1,6 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page" bindtap="onPageTap">
+<view class="page" bindtap="onPageTap" bindtouchmove="onPageMove">
   <view class="row-between circle-top">
     <view class="grow circle-top-text">
       <view class="h1">动态</view>
@@ -37,7 +37,7 @@
       <view class="row grow post-head-main" data-name="{{item.author}}" data-type="{{item.authorType}}" bindtap="openAuthor">
         <view class="avatar {{item.modern ? 'modern' : ''}} {{item.userType ? 'user-avatar' : ''}}">{{item.initial}}</view>
         <view class="post-name-wrap">
-          <view class="small post-name">{{item.self ? '我' : item.author}}<text class="small muted" wx:if="{{!item.self && !item.modern && !item.userType}}"> ›</text><text class="tag modern" wx:if="{{item.modern}}">当代网友</text><text class="tag user-tag" wx:if="{{item.userType}}">当代诗友</text><text class="small muted" wx:if="{{item.persona}}"> · 自述</text></view>
+          <view class="small post-name">{{item.author}}<text class="small muted" wx:if="{{!item.self && !item.modern && !item.userType}}"> ›</text><text class="tag modern" wx:if="{{item.modern}}">当代网友</text><text class="tag user-tag" wx:if="{{item.userType}}">当代诗友</text><text class="small muted" wx:if="{{item.persona}}"> · 自述</text></view>
           <view class="small muted post-time">{{item.era}} · {{item.days}}</view>
         </view>
       </view>
@@ -94,6 +94,6 @@
       </view>
     </view>
   </view>
-  <template is="tapFx" data="{{fxTaps: fxTaps}}" />
+  <template is="tapFx" data="{{fxTaps: fxTaps, fxTrail: fxTrail}}" />
   <template is="scrollRail" data="{{railOn: railOn, railPct: railPct, railEnd: railEnd}}" />
 </view>

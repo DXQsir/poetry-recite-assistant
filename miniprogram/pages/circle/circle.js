@@ -28,6 +28,7 @@ function timeAgo(createdAt) {
 Page({
   data: {
     fxTaps: [],
+    fxTrail: [],
     railOn: false,
     railPct: 0,
     railEnd: false,
@@ -352,5 +353,9 @@ Page({
 ,
   onPageTap(e) {
     fx.tap(this, e);
+  },
+
+  onPageMove(e) {
+    fx.move(this, e);
   },
 });
