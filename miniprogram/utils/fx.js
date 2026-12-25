@@ -45,20 +45,20 @@ function tap(page, e) {
 function move(page, e) {
   if (!page || !railOn()) return;
   const now = Date.now();
-  if (page._fxMoveAt && now - page._fxMoveAt < 26) return;
+  if (page._fxMoveAt && now - page._fxMoveAt < 18) return;
   page._fxMoveAt = now;
   const p = point(e);
-  const list = (page.data.fxTrail || []).slice(-9);
+  const list = (page.data.fxTrail || []).slice(-11);
   list.push({ id: ++seq, x: Math.round(p.x), y: Math.round(p.y), o: 1, s: 1 });
   const next = list.map((it, i) => {
     const k = (i + 1) / list.length;
-    return { id: it.id, x: it.x, y: it.y, o: (0.16 + 0.8 * k).toFixed(2), s: (0.42 + 0.86 * k).toFixed(2) };
+    return { id: it.id, x: it.x, y: it.y, o: (0.14 + 0.82 * k).toFixed(2), s: (0.4 + 0.9 * k).toFixed(2) };
   });
   page.setData({ fxTrail: next });
   clearTimeout(page._fxTrailTimer);
   page._fxTrailTimer = setTimeout(() => {
     try { if (page && page.data) page.setData({ fxTrail: [] }); } catch (err) { /* ignore */ }
-  }, 560);
+  }, 640);
 }
 
 module.exports = { railOn, tapOn, setRail, setTap, tap, move };

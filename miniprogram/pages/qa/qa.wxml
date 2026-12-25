@@ -1,12 +1,11 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page chat" bindtap="onPageTap" bindtouchmove="onPageMove">
+<view class="page chat" bindtap="onPageTap" bindtouchstart="onPageMove" bindtouchmove="onPageMove">
   <view class="row-between qa-top">
     <view>
       <view class="h1">问答</view>
-      <view class="small muted">诗库优先检索 · 大模型可选兜底</view>
+      <view class="small muted">诗库检索优先 · 支持拓展回答</view>
     </view>
-    <view class="tag sky">{{llmLabel}}</view>
   </view>
 
   <scroll-view scroll-y class="chat-scroll" scroll-into-view="{{scrollTo}}" scroll-with-animation enhanced show-scrollbar="{{false}}">
@@ -28,7 +27,7 @@
       <view wx:if="{{sending}}" class="bubble-row thinking-row" id="thinking">
         <view class="bubble thinking-bubble">
           <view class="typing-dots"><text class="dot">●</text><text class="dot">●</text><text class="dot">●</text></view>
-          <text class="thinking-text">{{waitText || '正在组织回答，大模型可能需要几秒，请稍候…'}}</text>
+          <text class="thinking-text">{{waitText || '正在组织回答，可能需要几秒，请稍候…'}}</text>
         </view>
       </view>
     </view>
@@ -54,8 +53,8 @@
           <view class="qa-guide-info"><view class="qa-guide-name">诗库速答</view><view class="qa-guide-desc">情感、翻译、创作背景、赏析、字词注音，诗库有答案时秒回并标出处。</view></view>
         </view>
         <view class="qa-guide-card">
-          <view class="gi">智</view>
-          <view class="qa-guide-info"><view class="qa-guide-name">大模型兜底</view><view class="qa-guide-desc">推荐同主题诗篇、比较诗人风格、追问细节，由大模型补充完整回答。</view></view>
+          <view class="gi">拓</view>
+          <view class="qa-guide-info"><view class="qa-guide-name">拓展回答</view><view class="qa-guide-desc">推荐同主题诗篇、比较诗人风格、追问细节，会补充更完整的回答。</view></view>
         </view>
         <view class="qa-guide-card">
           <view class="gi">问</view>

@@ -7,6 +7,7 @@
 """
 import json
 import os
+import re
 import sqlite3
 import sys
 import urllib.request
@@ -117,6 +118,9 @@ def main():
             page.wait_for_timeout(16)
         page.wait_for_timeout(60)
         assert page.evaluate("() => document.getElementById('fxTrail').toDataURL().length") > 3000, "鼠标移动没有绘制拖尾光效"
+        assert page.evaluate("() => { const g = document.getElementById('fxHoverGlow'); return !!g && g.classList.contains('on'); }"), "鼠标悬停未显示光点"
+        page.wait_for_timeout(1300)
+        assert page.evaluate("() => window.__fxTrailInfo && window.__fxTrailInfo().running === false"), "鼠标静止后拖尾画布仍在逐帧重绘"
         page.evaluate("window.scrollTo(0, 320)")
         page.wait_for_timeout(350)
         pct1 = page.inner_text("#scrollPct")
@@ -210,10 +214,63 @@ def main():
         page.wait_for_selector(".span-pick-card")
         cboxes = page.query_selector_all("#spanPickGrid [data-pick]")
         cboxes[0].check()
+        assert "已选 1 字" in page.inner_text("#spanPickCount"), "按字自选事件委托计数异常"
+        page.click("#spanPickAll")
+        assert ("已选 %d 字" % len(cboxes)) in page.inner_text("#spanPickCount"), "按字自选全选计数异常"
+        page.click("#spanPickNone")
+        assert "已选 0 字" in page.inner_text("#spanPickCount"), "按字自选清空计数异常"
+        cboxes[0].check()
         page.click("#spanPickOk")
         page.wait_for_function("!document.querySelector('.span-pick-card')")
         page.wait_for_timeout(200)
         assert page.query_selector("#poemBody .char-masked"), "按字隐藏未生效"
+        cpos = page.get_attribute("#poemBody .char-masked", "data-pos")
+        page.click("#poemBody .char-masked")
+        page.wait_for_timeout(150)
+        assert not page.query_selector("#poemBody .char-masked"), "点按被遮住字未恢复显示"
+        page.click('#poemBody [data-pos="%s"]' % cpos)
+        page.wait_for_timeout(150)
+        assert page.query_selector("#poemBody .char-masked"), "点按汉字未重新隐藏"
+        page.click("#hideBtn")
+        page.click("#hideDrop [data-hide-act='show']")
+        page.wait_for_timeout(200)
+        assert not page.query_selector("#poemBody .hide-mask"), "全部显示后仍残留隐藏遮罩"
+
+        # 按段 / 按句自选隐藏 + 点按显示与再次隐藏（局部更新不重绘整篇）
+        page.click("#hideBtn")
+        page.click("#hideDrop [data-hide-act='para']")
+        page.wait_for_selector(".span-pick-card")
+        page.query_selector_all("#spanPickGrid [data-pick]")[0].check()
+        page.click("#spanPickOk")
+        page.wait_for_function("!document.querySelector('.span-pick-card')")
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .poem-line.hidden-para")) == 1, "按段自选隐藏未生效"
+        page.click("#poemBody .poem-line.hidden-para .para-mask")
+        page.wait_for_timeout(180)
+        assert len(page.query_selector_all("#poemBody .poem-line.hidden-para")) == 0, "点按隐藏段未恢复"
+        page.click('#poemBody .poem-line[data-para="0"]')
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .poem-line.hidden-para")) == 1, "点按段落未重新隐藏"
+        page.click("#poemBody .poem-line.hidden-para .para-mask")
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .poem-line.hidden-para")) == 0 and "床前明月光" in page.inner_text("#poemBody"), "点按恢复段落内容异常"
+        page.click("#hideBtn")
+        page.click("#hideDrop [data-hide-act='sent']")
+        page.wait_for_selector(".span-pick-card")
+        page.query_selector_all("#spanPickGrid [data-pick]")[0].check()
+        page.click("#spanPickOk")
+        page.wait_for_function("!document.querySelector('.span-pick-card')")
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .sentence.hidden-sent")) == 1, "按句自选隐藏未生效"
+        page.click("#poemBody .sentence.hidden-sent .sent-mask")
+        page.wait_for_timeout(180)
+        assert len(page.query_selector_all("#poemBody .sentence.hidden-sent")) == 0, "点按隐藏句未恢复"
+        page.click('#poemBody .sentence[data-sidx="0"]')
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .sentence.hidden-sent")) == 1, "点按句子未重新隐藏"
+        page.click("#poemBody .sentence.hidden-sent .sent-mask")
+        page.wait_for_timeout(150)
+        assert len(page.query_selector_all("#poemBody .sentence.hidden-sent")) == 0 and "床前明月光" in page.inner_text("#poemBody"), "点按恢复句子内容异常"
         page.click("#hideBtn")
         page.click("#hideDrop [data-hide-act='show']")
         page.wait_for_timeout(200)
@@ -568,6 +625,34 @@ def main():
         assert len(page.query_selector_all("#recRows .record")) == rec_n - 1, "批量删除所选记录后数量不对"
         page.screenshot(path=os.path.join(SHOTS, "desktop_mine.png"), full_page=True)
 
+        # 问答页：无 AI 标识、提问滚动后左侧栏固定不滚走
+        page.set_viewport_size({"width": 1280, "height": 720})
+        page.goto(BASE + "/?openid=" + OPENID + "#qa", wait_until="networkidle")
+        page.wait_for_selector("#qaInput")
+        qa_text = page.inner_text(".qa-wrap")
+        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", qa_text, re.I), "问答页仍出现 AI 标识：" + qa_text[:200]
+        page.fill("#qaInput", "《静夜思》表达了什么情感")
+        page.click("#qaSend")
+        page.wait_for_function("() => { const bs = document.querySelectorAll('.qa-msg.bot'); return bs.length >= 2 && Array.from(bs).some(b => b.innerText.indexOf('思乡') >= 0) && !document.getElementById('qaSend').disabled; }", timeout=15000)
+        page.wait_for_timeout(350)
+        qa_text2 = page.inner_text(".qa-wrap")
+        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", qa_text2, re.I), "问答回答气泡仍出现 AI 标识：" + qa_text2[:300]
+        layout = page.evaluate("""() => {
+            const h = document.documentElement;
+            if (h.scrollHeight <= h.clientHeight + 40) window.scrollTo(0, h.scrollHeight);
+            const r = document.querySelector('.rail');
+            const nav = document.querySelector('.rail-nav');
+            const rr = r ? r.getBoundingClientRect() : null;
+            const nr = nav ? nav.getBoundingClientRect() : null;
+            return {scrollY: window.scrollY, max: h.scrollHeight - h.clientHeight,
+                    railTop: rr ? rr.top : null, railBottom: rr ? rr.bottom : null,
+                    navTop: nr ? nr.top : null, navBottom: nr ? nr.bottom : null,
+                    railPos: r ? getComputedStyle(r).position : '', vh: window.innerHeight};
+        }""")
+        assert layout["railPos"] == "sticky", "左侧栏失去 sticky 定位：%s" % layout
+        assert abs(layout["railTop"]) <= 1 and layout["navTop"] is not None and layout["navTop"] >= 0 and layout["navBottom"] <= layout["vh"] + 1, "滚动后左侧标签栏移出视线：%s" % layout
+        page.screenshot(path=os.path.join(SHOTS, "desktop_qa_sticky.png"))
+
         # ---------------- 手机视口 ----------------
         mobile = ctx.new_page()
         mobile.set_viewport_size({"width": 390, "height": 844})
@@ -577,13 +662,44 @@ def main():
         mobile.goto(BASE + "/?openid=" + OPENID + "#recite/1", wait_until="networkidle")
         mobile.wait_for_selector(".poem-title")
         assert mobile.query_selector(".tabbar")
+        mv = mobile.evaluate("({iw: window.innerWidth, cw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth})")
+        assert mv["iw"] == 390 and mv["sw"] <= mv["cw"] + 1, "移动端页面存在横向溢出，浏览器会缩小页面：%s" % mv
+        mobile.click("#hideBtn")
+        mobile.wait_for_selector("#hideDrop.open")
+        hb = mobile.evaluate("""() => {
+            const r = document.querySelector('#hideDrop .tool-menu').getBoundingClientRect();
+            return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, vw: window.innerWidth, vh: window.innerHeight};
+        }""")
+        assert hb["left"] >= 0 and hb["right"] <= hb["vw"] and hb["bottom"] <= hb["vh"], "移动端隐藏菜单超出视口：%s" % hb
+        mobile.click("#hideBtn")
+        mobile.wait_for_timeout(200)
         mobile.screenshot(path=os.path.join(SHOTS, "mobile_recite.png"), full_page=True)
         mobile.goto(BASE + "/?openid=" + OPENID + "#library", wait_until="networkidle")
         mobile.wait_for_selector("#libRows .row")
         mobile.screenshot(path=os.path.join(SHOTS, "mobile_library.png"))
         mobile.goto(BASE + "/?openid=" + OPENID + "#qa", wait_until="networkidle")
         mobile.wait_for_selector("#qaSuggest .suggest-chip")
+        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", mobile.inner_text(".qa-wrap"), re.I), "移动端问答页仍出现 AI 标识"
         mobile.screenshot(path=os.path.join(SHOTS, "mobile_qa.png"))
+
+        # 手机触摸：手指按住/滑动就显示拖尾，并检查页面缩放视口
+        mctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
+        mpage = mctx.new_page()
+        mpage.on("pageerror", lambda e: errors.append(str(e)))
+        mpage.goto(BASE + "/?openid=" + OPENID + "#recite/1", wait_until="networkidle")
+        mpage.wait_for_selector(".poem-title")
+        tv = mpage.evaluate("({iw: window.innerWidth, cw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth})")
+        assert tv["iw"] == 390 and tv["sw"] <= tv["cw"] + 1, "手机触摸视口宽度异常：%s" % tv
+        cdp = mctx.new_cdp_session(mpage)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 120, "y": 320, "radiusX": 2, "radiusY": 2, "force": 1}]})
+        mpage.wait_for_timeout(140)
+        assert mpage.evaluate("() => document.getElementById('fxTrail').toDataURL().length") > 3000, "手指触摸屏幕没有显示滑动轨迹"
+        for i in range(7):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 120 + i * 18, "y": 320 + i * 10, "radiusX": 2, "radiusY": 2, "force": 1}]})
+            mpage.wait_for_timeout(16)
+        assert mpage.evaluate("() => document.getElementById('fxTrail').toDataURL().length") > 3000, "手指滑动时拖尾轨迹消失"
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        mctx.close()
         browser.close()
 
     cleanup(OPENID)

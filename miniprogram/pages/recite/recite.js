@@ -554,6 +554,50 @@ Page({
     });
   },
 
+  // 隐藏模式只更新发生变化的 hidden 字段，不重建整篇逐字结构，避免长诗切换时卡顿
+  applyHideFlags() {
+    const d = this.data;
+    const lines = d.viewLines || [];
+    if (!lines.length) return;
+    const patch = {};
+    if (!d.hideMode) {
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i];
+        if (ln.hidden) patch["viewLines[" + i + "].hidden"] = false;
+        const sents = ln.sentences || [];
+        for (let j = 0; j < sents.length; j++) {
+          if (sents[j].hidden) patch["viewLines[" + i + "].sentences[" + j + "].hidden"] = false;
+        }
+      }
+      if (Object.keys(patch).length) this.setData(patch);
+      return;
+    }
+    const pick = d.hidePick;
+    const all = !!d.hideAll;
+    const revealed = d.hideRevealed || {};
+    const hidden = d.hideHidden || {};
+    const isHidden = (key) => (all ? !revealed[key] : !!hidden[key]);
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const sents = ln.sentences || [];
+      if (pick === "para") {
+        const pv = !ln.empty && isHidden("p" + ln.no);
+        if (!!ln.hidden !== pv) patch["viewLines[" + i + "].hidden"] = pv;
+        for (let j = 0; j < sents.length; j++) {
+          if (sents[j].hidden) patch["viewLines[" + i + "].sentences[" + j + "].hidden"] = false;
+        }
+      } else if (pick === "sent") {
+        if (ln.hidden) patch["viewLines[" + i + "].hidden"] = false;
+        for (let j = 0; j < sents.length; j++) {
+          const sidx = sents[j].index;
+          const sv = sidx >= 0 && isHidden("s" + sidx);
+          if (!!sents[j].hidden !== sv) patch["viewLines[" + i + "].sentences[" + j + "].hidden"] = sv;
+        }
+      }
+    }
+    if (Object.keys(patch).length) this.setData(patch);
+  },
+
   togglePinyin() {
     const next = !this.data.pinyin;
     this.setData({ pinyin: next }, () => this.render());
@@ -628,25 +672,25 @@ Page({
       hideAll: next,
       hideRevealed: {},
       hideHidden: {}
-    }, () => this.render());
+    }, () => this.applyHideFlags());
   },
 
   onHideScopeChange(e) {
     const idx = Number(e.detail.value) || 0;
     if (idx === 4) {
-      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       return;
     }
     if (idx === 0) {
-      this.setData({ hideMode: true, hideAll: true, hidePick: "sent", hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: true, hideAll: true, hidePick: "sent", hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       app.toast("已整首隐藏，点正文逐段显示");
       return;
     }
     if (idx === 3) {
-      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       return;
     }
-    this.setData({ hideMode: true, hidePick: idx === 1 ? "para" : "sent", hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+    this.setData({ hideMode: true, hidePick: idx === 1 ? "para" : "sent", hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
     app.toast(idx === 1 ? "点正文里的段落可隐藏 / 显示" : "点正文里的句子可隐藏 / 显示");
   },
 
@@ -664,19 +708,19 @@ Page({
   onHideAct(e) {
     const act = e.currentTarget.dataset.act;
     if (act === "exit") {
-      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       return;
     }
     if (act === "all") {
-      this.setData({ hideMode: true, hideAll: true, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: true, hideAll: true, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       return;
     }
     if (act === "revealAll") {
-      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
       return;
     }
     if (act === "para" || act === "sent") {
-      this.setData({ hideMode: true, hidePick: act, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.render());
+      this.setData({ hideMode: true, hidePick: act, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
     }
   },
 
@@ -686,12 +730,12 @@ Page({
       const map = Object.assign({}, this.data.hideRevealed || {});
       if (map[key]) delete map[key];
       else map[key] = true;
-      this.setData({ hideRevealed: map }, () => this.render());
+      this.setData({ hideRevealed: map }, () => this.applyHideFlags());
     } else {
       const map = Object.assign({}, this.data.hideHidden || {});
       if (map[key]) delete map[key];
       else map[key] = true;
-      this.setData({ hideHidden: map }, () => this.render());
+      this.setData({ hideHidden: map }, () => this.applyHideFlags());
     }
   },
 

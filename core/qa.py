@@ -201,7 +201,7 @@ class QA:
                         "source": "诗库", "confidence": "high", "ref": ref,
                         "chips": [f"《{p['title']}》表达了什么情感", f"《{p['title']}》怎么背"]}
             return {"answer": f"{head}\n原文：\n{p['content']}\n\n这是拓展篇目，暂无人工翻译，"
-                              "可以让我（ERNIE）帮你译成白话。",
+                              "可以继续问我，我帮你译成白话。",
                     "kind": "poem", "source": "诗库", "confidence": "low", "ref": ref,
                     "chips": [f"《{p['title']}》表达了什么情感", f"《{p['title']}》怎么背"]}
         if has(q, "注音", "读音", "怎么读", "字词", "注释"):

@@ -14,7 +14,6 @@ Page({
     input: "",
     sending: false,
     waitText: "",
-    llmLabel: "本地规则模式",
     scrollTo: "",
     pool: [],
     starters: [],
@@ -35,9 +34,7 @@ Page({
     app
       .ensure()
       .then((boot) => {
-        const llm = boot.llm || {};
         this.setData({
-          llmLabel: llm.enabled ? "大模型兜底 · " + (llm.model || "") : "本地规则模式",
           pool: boot.qa_suggestions || []
         }, () => this.rollStarters());
       })
@@ -55,7 +52,7 @@ Page({
 
   startWaitHints() {
     const hints = [
-      "正在组织回答，大模型可能需要几秒，请稍候…",
+      "正在组织回答，可能需要几秒，请稍候…",
       "正在翻检诗囊，马上就好，请稍候…",
       "正在向诗仙请教，再等一小会儿…",
       "正在斟酌字句，请稍候…"
@@ -144,9 +141,9 @@ Page({
         this.push({
           role: "bot",
           text: res.answer || "这个我暂时答不上来。",
-          engineLabel: res.engine === "ernie" ? "大模型兜底" : "诗库检索",
-          source: res.source || "",
-          note: res.note || (res.engine_error ? "大模型调用失败：" + res.engine_error : ""),
+          engineLabel: res.engine === "ernie" ? "拓展回答" : "诗库检索",
+          source: res.engine === "ernie" ? "" : (res.source || ""),
+          note: res.note || (res.engine_error ? "补充回答暂时不可用，已展示诗库结果" : ""),
           refTitle: ref.title || "",
           refAuthor: ref.author || "",
           refPoemId: ref.poem_id || 0,

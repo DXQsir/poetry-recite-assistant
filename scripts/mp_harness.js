@@ -192,8 +192,9 @@ function page(rel, query) {
   p.data = JSON.parse(JSON.stringify(pageConfig.data || {}));
   p.setData = function (patch, cb) {
     Object.keys(patch || {}).forEach((k) => {
-      if (k.indexOf(".") < 0) { this.data[k] = patch[k]; return; }
-      const parts = k.split(".");
+      const norm = k.replace(/\[(\d+)\]/g, ".$1");
+      if (norm.indexOf(".") < 0) { this.data[norm] = patch[k]; return; }
+      const parts = norm.split(".");
       let cur = this.data;
       for (let i = 0; i < parts.length - 1; i++) {
         if (!cur[parts[i]] || typeof cur[parts[i]] !== "object") cur[parts[i]] = {};
@@ -254,8 +255,15 @@ function page(rel, query) {
   const sents0 = recite.data.viewLines.reduce((n, l) => n + (l.sentences || []).length, 0);
   results.push(["正文按句拆分（静夜思 4 句）", sents0 === 4, sents0]);
 
-  // 隐藏模式：整首 / 按段 / 按句 + 自选显示
+  // 隐藏模式：整首 / 按段 / 按句 + 自选显示（隐藏切换只 patch 变化字段，不重建整篇）
+  let hidePatchKeys = [];
+  const origReciteSetData = recite.setData.bind(recite);
+  recite.setData = function (patch, cb) {
+    hidePatchKeys = hidePatchKeys.concat(Object.keys(patch || {}));
+    return origReciteSetData(patch, cb);
+  };
   recite.toggleHide();
+  const hidePatchOk = hidePatchKeys.indexOf("viewLines") < 0 && hidePatchKeys.some((k) => k.indexOf("viewLines[") === 0);
   let hideOk = recite.data.hideMode === true && recite.data.hidePick === "sent";
   recite.onHideAct({ currentTarget: { dataset: { act: "all" } } });
   await wait(80);
@@ -277,8 +285,10 @@ function page(rel, query) {
   await wait(80);
   const paraShown = recite.data.viewLines.find((l) => !l.empty).hidden === false;
   recite.toggleHide();
+  recite.setData = origReciteSetData;
   hideOk = hideOk && allHidden && oneShown && allShown && paraHidden && paraShown && !recite.data.hideMode;
   results.push(["隐藏：整首 / 按段 / 按句 / 点按显示", hideOk, [allHidden, oneShown, allShown, paraHidden, paraShown].join("/")]);
+  results.push(["隐藏切换只更新隐藏字段（不整篇重建）", hidePatchOk, hidePatchKeys.slice(0, 6).join(",")]);
 
   // 提示：三级循环 + 自动/手动收起
   recite.nextHint();
@@ -436,6 +446,7 @@ function page(rel, query) {
   results.push(["提示自动收起与收起按钮", /hint-box \{\{hintShown/.test(wxml) && /catchtap="closeHint"/.test(wxml) && /\.hint-box\.on/.test(css) && /transition:[^;]*max-height/.test(css), ""]);
   results.push(["挖空 UI：范围选择 / 下方答题区 / 计时 / 下拉朗读隐藏", /onBlankScopeChange/.test(wxml) && /blank-sheet/.test(wxml) &&
     /startBlankRun/.test(wxml) && /onTtsScopeChange/.test(wxml) && /onHideScopeChange/.test(wxml) &&
+    /🙈 隐藏/.test(wxml) &&
     !/AI 随机挖空/.test(wxml) && !/语音背诵/.test(wxml) && /\.blank-pick-card/.test(css) && /\.sheet-input/.test(css), ""]);
   results.push(["名言栏：上一首/下一首/换一批/查看原文", /prevQuote/.test(wxml) && /shuffleQuotes/.test(wxml) &&
     /nextQuote/.test(wxml) && /viewQuoteOrigin/.test(wxml), ""]);
@@ -589,6 +600,9 @@ function page(rel, query) {
     fourthSug.length + " / " + qa.data.lastAsked]);
   const qaCss = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.wxss"), "utf8");
   const qaWxml = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.wxml"), "utf8");
+  const qaJsText = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.js"), "utf8");
+  results.push(["问答页不出现 AI 标识", !/大模型|ERNIE|文心|人工智能|智能|\bAI\b/i.test(qaWxml) &&
+    !/大模型兜底|大模型可能|大模型调用|本地规则模式/.test(qaJsText), ""]);
   results.push(["问答输入框占比与等待提示", /\.chat-bar-inner\s+\.input\s*\{[\s\S]*?flex:\s*1\s+1\s+auto[\s\S]*?min-width:\s*0/.test(qaCss) &&
     /\.send-btn\s*\{[\s\S]*?width:\s*148rpx/.test(qaCss) && /正在组织回答/.test(qaWxml) && qaWaiting, ""]);
   results.push(["问答页保留预设区与已问标记", /suggest-wrap/.test(qaWxml) && /还想问点什么/.test(qaWxml) &&
@@ -600,8 +614,9 @@ function page(rel, query) {
   const smartWaiting = qa.data.sending === true && qa.data.scrollTo === "thinking";
   for (let i = 0; i < 30 && qa.data.sending; i++) await wait(500);
   const lastBot = qa.data.messages[qa.data.messages.length - 1];
-  results.push(["小程序追问走大模型兜底", smartWaiting && !!lastBot &&
-    (lastBot.engineLabel === "大模型兜底" || !!lastBot.note) &&
+  results.push(["小程序追问走拓展回答且无 AI 标识", smartWaiting && !!lastBot &&
+    (lastBot.engineLabel === "拓展回答" || !!lastBot.note) &&
+    !/大模型|ERNIE|\bAI\b/i.test(lastBot.engineLabel + " " + (lastBot.source || "") + " " + (lastBot.note || "")) &&
     !String(lastBot.text || "").startsWith("《送别》· 王维"),
     lastBot && (lastBot.engineLabel + " / " + String(lastBot.text || "").slice(0, 30))]);
 
@@ -812,7 +827,7 @@ function page(rel, query) {
   const allMoveBound = pageNames.every((n) => {
     const w = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".wxml"), "utf8");
     const j = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".js"), "utf8");
-    return /bindtouchmove="onPageMove"/.test(w) && /onPageMove\(e\)/.test(j) && /fx\.move\(this, e\)/.test(j) &&
+    return /bindtouchstart="onPageMove"/.test(w) && /bindtouchmove="onPageMove"/.test(w) && /onPageMove\(e\)/.test(j) && /fx\.move\(this, e\)/.test(j) &&
       /fxTrail: fxTrail/.test(w) && /fxTrail: \[\]/.test(j);
   });
   results.push(["滑动轨迹鼠标/触摸拖尾", allMoveBound && (mine.data.fxTrail || []).length > 0 && /trail-dot/.test(fxWxml), (mine.data.fxTrail || []).length]);

@@ -215,10 +215,17 @@
 
   function api(path, opts) {
     opts = opts || {};
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timeout = opts.timeout == null ? 30000 : opts.timeout;
+    var timer = null;
+    if (ctrl && timeout > 0) {
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeout);
+    }
     var init = {
       method: opts.method || (opts.body ? "POST" : "GET"),
       headers: { "X-Openid": state.openid }
     };
+    if (ctrl) init.signal = ctrl.signal;
     if (opts.body) {
       init.headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(opts.body);
@@ -229,6 +236,18 @@
           if (!res.ok || data.ok === false) throw new Error(data.error || "请求失败");
           return data;
         });
+    }).then(function (data) {
+      if (timer) clearTimeout(timer);
+      return data;
+    }, function (err) {
+      if (timer) clearTimeout(timer);
+      if (err && (err.name === "AbortError" || /aborted/i.test(err.message || ""))) {
+        throw new Error("连接超时，请确认电脑上的服务正在运行、手机和电脑在同一 Wi-Fi 后重试");
+      }
+      if (err && /Failed to fetch|NetworkError|Load failed/i.test(err.message || "")) {
+        throw new Error("连不上本地服务，请确认电脑上的服务正在运行、手机和电脑在同一 Wi-Fi");
+      }
+      throw err;
     });
   }
 
@@ -1292,46 +1311,64 @@
       '<button class="btn primary picker-ok" type="button" id="spanPickOk">确定选择</button></div></div>',
       "span-pick-card"
     );
-    var boxes = Array.prototype.slice.call(document.querySelectorAll("#spanPickGrid [data-pick]"));
+    var grid = document.getElementById("spanPickGrid");
     var hintBox = document.getElementById("spanPickHint");
+    var picked = Object.create(null);
+    var pickedCount = 0;
     function upd() {
-      var n = boxes.filter(function (b) { return b.checked; }).length;
       var cnt = document.getElementById("spanPickCount");
-      if (cnt) cnt.textContent = "已选 " + n + " " + unitLabel;
-      if (hintBox) hintBox.textContent = n ? "已选好 " + n + " " + unitLabel + "，点「确定选择」即可生效" : "选好后点「确定选择」即可生效";
+      if (cnt) cnt.textContent = "已选 " + pickedCount + " " + unitLabel;
+      if (hintBox) hintBox.textContent = pickedCount ? "已选好 " + pickedCount + " " + unitLabel + "，点「确定选择」即可生效" : "选好后点「确定选择」即可生效";
     }
-    boxes.forEach(function (b) {
-      b.addEventListener("change", function () {
-        var lab = b.closest ? b.closest(".span-pick-item") : null;
-        if (lab) lab.classList.toggle("on", b.checked);
-        upd();
-      });
+    if (grid) grid.addEventListener("change", function (e) {
+      var b = e.target;
+      if (!b || !b.matches || !b.matches("[data-pick]")) return;
+      if (b.checked) {
+        if (!picked[b.value]) { picked[b.value] = 1; pickedCount++; }
+      } else if (picked[b.value]) {
+        delete picked[b.value]; pickedCount--;
+      }
+      var lab = b.closest ? b.closest(".span-pick-item") : null;
+      if (lab) lab.classList.toggle("on", b.checked);
+      upd();
     });
     upd();
     var allBtn = document.getElementById("spanPickAll");
     if (allBtn) allBtn.addEventListener("click", function () {
-      boxes.forEach(function (b) {
+      if (!grid) return;
+      var boxes = grid.querySelectorAll("[data-pick]");
+      picked = Object.create(null); pickedCount = 0;
+      for (var i = 0; i < boxes.length; i++) {
+        var b = boxes[i];
         b.checked = true;
+        if (!picked[b.value]) { picked[b.value] = 1; pickedCount++; }
         var lab = b.closest ? b.closest(".span-pick-item") : null;
         if (lab) lab.classList.add("on");
-      });
+      }
       upd();
     });
     var noneBtn = document.getElementById("spanPickNone");
     if (noneBtn) noneBtn.addEventListener("click", function () {
-      boxes.forEach(function (b) {
-        b.checked = false;
-        var lab = b.closest ? b.closest(".span-pick-item") : null;
+      if (!grid) return;
+      var boxes = grid.querySelectorAll("[data-pick]");
+      picked = Object.create(null); pickedCount = 0;
+      for (var i = 0; i < boxes.length; i++) {
+        boxes[i].checked = false;
+        var lab = boxes[i].closest ? boxes[i].closest(".span-pick-item") : null;
         if (lab) lab.classList.remove("on");
-      });
+      }
       upd();
     });
     var ok = document.getElementById("spanPickOk");
     if (ok) ok.addEventListener("click", function () {
-      var vals = boxes.filter(function (b) { return b.checked; }).map(function (b) {
-        if (unit === "word") return b.value;
-        return parseInt(b.value, 10);
-      }).filter(function (v) { return unit === "word" ? !!v : !isNaN(v); });
+      if (!grid) return;
+      var boxes = grid.querySelectorAll("[data-pick]");
+      var vals = [];
+      for (var i = 0; i < boxes.length; i++) {
+        if (!boxes[i].checked) continue;
+        if (unit === "word") { if (boxes[i].value) vals.push(boxes[i].value); }
+        else { var n = parseInt(boxes[i].value, 10); if (!isNaN(n)) vals.push(n); }
+      }
       if (!vals.length) return toast("请至少选择一项");
       hideModal();
       onConfirm(vals);
@@ -1419,6 +1456,90 @@
     return !!state.hideHidden[key];
   }
 
+  function charPlainInfo(poem, pos) {
+    var lines = String(poem.content || "").split("\n");
+    var P = 0, I = 0;
+    for (var li = 0; li < lines.length; li++) {
+      var arr = Array.from(lines[li]);
+      if (pos < P + arr.length) {
+        var offset = pos - P;
+        return { ch: arr[offset], idx: I + offset };
+      }
+      P += arr.length;
+      I += arr.length + 1;
+    }
+    return null;
+  }
+
+  function charDisplayHTML(pos, hidden) {
+    var poem = state.poem;
+    if (hidden) {
+      return '<span class="hide-mask inline-mask char-masked" data-hpos="x' + pos + '" data-pos="' + pos + '" title="点按显示">·</span>';
+    }
+    var info = charPlainInfo(poem, pos);
+    if (!info) return "";
+    var contentLen = Array.from(String(poem.content || "")).length;
+    var pyOk = !!(poem.py_chars && poem.py_chars.length === contentLen);
+    var pyShowOk = !!(poem.py_show && poem.py_show.length === contentLen);
+    var py = pyOk ? poem.py_chars[info.idx] : "";
+    var needPy = pyShowOk ? !!poem.py_show[info.idx] : !!py;
+    if (state.pinyin && isHan(info.ch) && py && needPy) {
+      return '<span class="ch" data-pos="' + pos + '">' + esc(info.ch) + "<i>" + esc(py) + "</i></span>";
+    }
+    return '<span class="zi-char" data-pos="' + pos + '">' + esc(info.ch) + "</span>";
+  }
+
+  // 点按隐藏项时只替换目标节点，不重绘整篇正文，长诗切换也不卡顿
+  function patchHiddenItem(key, hidden) {
+    var pick = state.hidePick;
+    var box = document.getElementById("poemBody");
+    if (!box) return;
+    if (pick === "para") {
+      var li = key.slice(1);
+      var el = box.querySelector('.poem-line[data-para="' + li + '"]');
+      if (!el) return;
+      if (hidden) {
+        if (el.querySelector(".para-mask")) return;
+        el._origHTML = el.innerHTML;
+        el.classList.add("hidden-para");
+        el.innerHTML = '<span class="hide-mask para-mask">此段已隐藏 · 点按显示</span>';
+      } else if (el._origHTML !== undefined) {
+        el.innerHTML = el._origHTML;
+        delete el._origHTML;
+        el.classList.remove("hidden-para");
+      } else {
+        drawBody();
+      }
+      return;
+    }
+    if (pick === "sent") {
+      var sidx = key.slice(1);
+      var sent = box.querySelector('.sentence[data-sidx="' + sidx + '"]');
+      if (!sent) return;
+      if (hidden) {
+        if (sent.classList.contains("hidden-sent")) return;
+        sent._origHTML = sent.innerHTML;
+        sent.classList.add("hidden-sent");
+        sent.innerHTML = '<span class="hide-mask sent-mask">··· 点按显示 ···</span>';
+      } else if (sent._origHTML !== undefined) {
+        sent.innerHTML = sent._origHTML;
+        delete sent._origHTML;
+        sent.classList.remove("hidden-sent");
+      } else {
+        drawBody();
+      }
+      return;
+    }
+    if (pick === "char") {
+      var pos = key.slice(1);
+      var old = box.querySelector('[data-pos="' + pos + '"]');
+      if (!old || !old.parentNode) return;
+      var tmp = document.createElement("span");
+      tmp.innerHTML = charDisplayHTML(pos, hidden);
+      if (tmp.firstChild) old.parentNode.replaceChild(tmp.firstChild, old);
+    }
+  }
+
   function toggleItemHidden(key) {
     if (state.hideAll) {
       if (state.hideRevealed[key]) delete state.hideRevealed[key];
@@ -1427,7 +1548,7 @@
       if (state.hideHidden[key]) delete state.hideHidden[key];
       else state.hideHidden[key] = true;
     }
-    drawBody();
+    patchHiddenItem(key, isItemHidden(key));
   }
 
   function toggleHideMode() {
@@ -4058,8 +4179,7 @@
     }
     if (!state.qa.suggest.length) rollQASuggest();
     view.innerHTML = '<div class="page qa-wrap">' +
-      '<div class="page-head"><div><h1 class="h1">问答</h1><p class="sub">诗库优先检索 · 大模型可选兜底</p></div>' +
-      '<span class="sub" id="llmState"></span></div>' +
+      '<div class="page-head"><div><h1 class="h1">问答</h1><p class="sub">诗库检索优先 · 支持拓展回答</p></div></div>' +
       '<div class="qa-list" id="qaList"></div>' +
       '<div class="qa-suggest-wrap" id="qaSuggestWrap">' +
       '<div class="qa-suggest-head"><span><b id="qaSuggestTitle">✨ 试试这样问</b><em class="qa-suggest-note" id="qaSuggestNote">点一下直接问，其他推荐会继续保留</em></span><button class="link-btn" id="qaShuffle">换一批</button></div>' +
@@ -4068,7 +4188,7 @@
       '<div class="qa-guide-title">问答能做什么</div>' +
       '<div class="qa-guide-grid">' +
       '<div class="qa-guide-card"><span class="gi">典</span><b>诗库速答</b><p>情感、翻译、创作背景、赏析、字词注音，诗库有答案时直接秒回并标注出处。</p></div>' +
-      '<div class="qa-guide-card"><span class="gi">智</span><b>大模型兜底</b><p>推荐同主题诗篇、比较诗人风格、继续追问细节，交由大模型补充更完整的回答。</p></div>' +
+      '<div class="qa-guide-card"><span class="gi">拓</span><b>拓展回答</b><p>推荐同主题诗篇、比较诗人风格、继续追问细节，会补充更完整的回答。</p></div>' +
       '<div class="qa-guide-card"><span class="gi">问</span><b>提问小窍门</b><p>带上篇名或作者更好命中，例如「《春望》的情感」「推荐几首写乡愁的诗」。</p></div>' +
       '</div>' +
       '<div class="qa-guide-tags"><span>支持问法</span><em>情感赏析</em><em>全文翻译</em><em>创作背景</em><em>字词注音</em><em>作者朝代</em><em>背诵方法</em><em>同题推荐</em><em>名句解析</em></div>' +
@@ -4089,8 +4209,6 @@
       input.style.height = Math.min(120, input.scrollHeight) + "px";
     });
     document.getElementById("qaSend").addEventListener("click", function () { sendQA(); });
-    var st = document.getElementById("llmState");
-    if (st && state.boot.llm) st.textContent = state.boot.llm.enabled ? ("大模型兜底：" + state.boot.llm.model) : "本地规则模式";
   }
 
   function ensureSuggestPool() {
@@ -4147,7 +4265,6 @@
     var list = document.getElementById("qaList");
     if (!list) return;
     var html = state.qa.msgs.map(function (m) {
-      var badge = m.engine === "ernie" ? '<span class="badge">ERNIE</span>' : (m.engine === "rule" ? "" : "");
       var cite = m.ref && m.ref.poem_id
         ? '<div class="cite"><b>《' + esc(m.ref.title) + "》" + esc(m.ref.author) + "</b>" +
         '<a href="#poem/' + m.ref.poem_id + '">查看诗文</a></div>'
@@ -4161,12 +4278,12 @@
       var note = m.note ? '<div class="sub" style="margin-top:6px">' + esc(m.note) + "</div>" : "";
       return '<div class="qa-msg ' + (m.role === "user" ? "user" : "bot") + '">' +
         '<span class="avatar">' + (m.role === "user" ? "我" : "诗") + "</span>" +
-        '<div class="bubble">' + esc(m.text) + badge + note + cite + chips + "</div></div>";
+        '<div class="bubble">' + esc(m.text) + note + cite + chips + "</div></div>";
     }).join("");
     if (state.qa.busy) {
       html += '<div class="qa-msg bot thinking-msg"><span class="avatar">诗</span>' +
         '<div class="bubble thinking-bubble"><span class="typing-dots"><i></i><i></i><i></i></span>' +
-        '<span class="thinking-text">' + esc(state.qa.waitText || "正在组织回答，大模型可能需要几秒，请稍候…") + "</span></div></div>";
+        '<span class="thinking-text">' + esc(state.qa.waitText || "正在组织回答，可能需要几秒，请稍候…") + "</span></div></div>";
     }
     list.innerHTML = html;
     Array.prototype.forEach.call(list.querySelectorAll("[data-chip]"), function (b) {
@@ -4202,7 +4319,7 @@
     state.qa.msgs.push({ role: "user", text: q });
     // 保留当前这批推荐，只把点过的标成“已问”，方便继续在预设问题里挑选
     state.qa.busy = true;
-    var waitHints = ["正在组织回答，大模型可能需要几秒，请稍候…", "正在翻检诗囊，马上就好，请稍候…",
+    var waitHints = ["正在组织回答，可能需要几秒，请稍候…", "正在翻检诗囊，马上就好，请稍候…",
       "正在向诗仙请教，再等一小会儿…", "正在斟酌字句，请稍候…"];
     var waitIdx = 0;
     state.qa.waitText = waitHints[0];
@@ -4226,7 +4343,7 @@
       state.qa.msgs.push({
         role: "bot", text: res.answer, engine: res.engine, ref: res.ref,
         chips: res.chips || [],
-        note: res.note || (res.engine_error ? "大模型调用失败：" + res.engine_error : ""),
+        note: res.note || (res.engine_error ? "补充回答暂时不可用，已展示诗库结果" : ""),
         source: res.source
       });
       if (res.suggestions && res.suggestions.length) {
@@ -5247,7 +5364,7 @@
       // 11. 互动设置（可收起）
       foldSection("fx", "互动设置", "2 项",
         '<div class="card fx-card">' +
-        '<div class="fx-row"><div><b>滑动轨迹</b><small>鼠标 / 手指移动时带拖尾光效，页面右侧同步显示阅读进度</small></div><button type="button" class="fx-switch' + (railOnNow ? " on" : "") + '" id="fxRailSwitch" aria-label="滑动轨迹开关"></button></div>' +
+        '<div class="fx-row"><div><b>滑动轨迹</b><small>鼠标悬停 / 手指触摸屏幕即显示拖尾光效，页面右侧同步显示阅读进度</small></div><button type="button" class="fx-switch' + (railOnNow ? " on" : "") + '" id="fxRailSwitch" aria-label="滑动轨迹开关"></button></div>' +
         '<div class="fx-row"><div><b>点击特效</b><small>点击页面时出现水波纹反馈</small></div><button type="button" class="fx-switch' + (tapOnNow ? " on" : "") + '" id="fxTapSwitch" aria-label="点击特效开关"></button></div></div>',
         "") +
       // 12. 系统评测
@@ -5949,20 +6066,56 @@
   /* ------------------------------------------------------------ 启动 */
   function boot() {
     ensureOpenid();
-    api("/api/bootstrap").then(function (res) {
-      state.boot = res;
-      state.quotes = res.quotes || [];
-      state.quoteIndex = 0;
-      var stat = document.getElementById("railStat");
-      if (stat) stat.textContent = res.stats.poems + " 篇 · " + res.stats.authors + " 位作者";
-      return api("/api/favorites").then(function (fav) {
-        state.favorites = new Set(fav.ids || []);
-        render();
-      });
-    }).catch(function (e) {
-      view.innerHTML = '<div class="page"><div class="empty">加载失败：' + esc(e.message) +
-        "<br>请确认 app.py 已经启动。</div></div>";
-    });
+    var bootBusy = false;
+    function bootFailedView(err) {
+      var origin = (location.origin || "").replace(/\/$/, "");
+      view.innerHTML = '<div class="page"><div class="card boot-error-card">' +
+        '<h2>暂时没连上本地服务</h2>' +
+        '<p>页面已经打开，但接口请求超时或中断了。先点「重新连接」重试一次。</p>' +
+        '<div class="boot-url">' + esc(origin) + "</div>" +
+        '<ul class="boot-tips">' +
+        "<li>电脑上的「诗诵小检」启动窗口要保持开着；</li>" +
+        "<li>手机和电脑要连同一个 Wi-Fi，手机先关闭 VPN / 代理；</li>" +
+        "<li>电脑换过 Wi-Fi 或热点后，局域网地址会变，请用电脑启动窗口最新显示的地址重新打开；</li>" +
+        "<li>如果只是偶尔转圈，点「重新连接」或刷新页面即可。</li>" +
+        "</ul>" +
+        '<div class="boot-actions"><button class="btn primary" id="bootRetry">重新连接</button>' +
+        '<button class="btn ghost" id="bootReload">刷新页面</button></div>' +
+        '<p class="sub" style="margin-top:10px">' + esc(err && err.message ? err.message : "") + "</p>" +
+        "</div></div>";
+      var retryBtn = document.getElementById("bootRetry");
+      if (retryBtn) retryBtn.addEventListener("click", loadBootData);
+      var reloadBtn = document.getElementById("bootReload");
+      if (reloadBtn) reloadBtn.addEventListener("click", function () { location.reload(); });
+    }
+    function loadBootData() {
+      if (bootBusy) return;
+      bootBusy = true;
+      var tryLoad = function (attempt) {
+        view.innerHTML = '<div class="page"><div class="loading">正在连接本地服务…</div></div>';
+        api("/api/bootstrap", { timeout: 8000 }).then(function (res) {
+          state.boot = res;
+          state.quotes = res.quotes || [];
+          state.quoteIndex = 0;
+          var stat = document.getElementById("railStat");
+          if (stat) stat.textContent = res.stats.poems + " 篇 · " + res.stats.authors + " 位作者";
+          return api("/api/favorites", { timeout: 8000 });
+        }).then(function (fav) {
+          state.favorites = new Set(fav.ids || []);
+          bootBusy = false;
+          render();
+        }).catch(function (e) {
+          if (attempt < 2) {
+            setTimeout(function () { tryLoad(attempt + 1); }, 650 * (attempt + 1));
+            return;
+          }
+          bootBusy = false;
+          bootFailedView(e);
+        });
+      };
+      tryLoad(0);
+    }
+    loadBootData();
     window.addEventListener("hashchange", render);
     if (window.MutationObserver) {
       var mo = new MutationObserver(function () {
@@ -5989,26 +6142,46 @@
       if (e.target === document || e.target === document.documentElement || e.target === document.body) closeToolMenus();
     }, true);
     window.addEventListener("resize", closeToolMenus);
-    // 滑动轨迹：鼠标 / 手指移动时的流光拖尾（与右侧阅读进度轨迹共用「滑动轨迹」开关）
+    // 滑动轨迹：DOM 光点跟随鼠标悬停 / 手指触摸（GPU 合成），Canvas 只画移动时的拖尾，停止移动后自动停帧
     (function initFxTrail() {
       var canvas = document.getElementById("fxTrail");
+      var glow = document.getElementById("fxHoverGlow");
       if (!canvas || !canvas.getContext) return;
       var ctx = canvas.getContext("2d");
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
       var pts = [], sparks = [], running = false, lastPush = 0;
-      var LIFE = 680, SPARK_LIFE = 620;
+      var mouseActive = false, touchActive = false;
+      var LIFE = 720, SPARK_LIFE = 620;
+      function viewW() { return document.documentElement.clientWidth || window.innerWidth || 1; }
+      function viewH() { return window.innerHeight || document.documentElement.clientHeight || 1; }
+      function start() {
+        if (!running) { running = true; requestAnimationFrame(draw); }
+      }
       function resize() {
-        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
-        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+        var w = viewW(), h = viewH();
+        canvas.width = Math.max(1, Math.floor(w * dpr));
+        canvas.height = Math.max(1, Math.floor(h * dpr));
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
       resize();
       window.addEventListener("resize", resize);
+      function setGlow(x, y, touch) {
+        if (!glow) return;
+        glow.classList.toggle("touch", !!touch);
+        glow.style.transform = "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0)";
+        glow.classList.add("on");
+      }
+      function hideGlow() {
+        if (glow) glow.classList.remove("on");
+      }
       function clearTrail() {
         pts = []; sparks = []; running = false;
-        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        mouseActive = false; touchActive = false;
+        hideGlow();
+        ctx.clearRect(0, 0, viewW(), viewH());
       }
       window.__fxTrailClear = clearTrail;
+      window.__fxTrailInfo = function () { return { running: running, points: pts.length, sparks: sparks.length }; };
       function mixColor(life) {
         // 头部偏桃粉、尾部偏紫，随生命平滑过渡
         var t = Math.max(0, Math.min(1, life));
@@ -6020,7 +6193,7 @@
       function spawnSparks(x, y, now) {
         for (var k = 0; k < 2; k++) {
           var ang = Math.random() * Math.PI * 2;
-          var sp = 16 + Math.random() * 42;
+          var sp = 16 + Math.random() * (touchActive ? 54 : 42);
           sparks.push({
             x: x, y: y, t: now,
             vx: Math.cos(ang) * sp + (Math.random() - 0.5) * 18,
@@ -6029,11 +6202,29 @@
             life: SPARK_LIFE * (0.55 + Math.random() * 0.45)
           });
         }
-        if (sparks.length > 46) sparks.splice(0, sparks.length - 46);
+        if (sparks.length > 44) sparks.splice(0, sparks.length - 44);
+      }
+      function drawHead(x, y, alpha, scale) {
+        scale = scale || 1;
+        var hr = (8 + alpha * 12) * scale;
+        var hg = ctx.createRadialGradient(x, y, 0, x, y, hr);
+        hg.addColorStop(0, "rgba(255,255,255," + (alpha * 0.96).toFixed(3) + ")");
+        hg.addColorStop(0.26, "rgba(255,214,240," + (alpha * 0.78).toFixed(3) + ")");
+        hg.addColorStop(0.60, "rgba(236,72,153," + (alpha * 0.46).toFixed(3) + ")");
+        hg.addColorStop(1, "rgba(124,92,255,0)");
+        ctx.beginPath();
+        ctx.fillStyle = hg;
+        ctx.arc(x, y, hr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(255,255,255," + (alpha * 0.86).toFixed(3) + ")";
+        ctx.arc(x, y, Math.max(2.2, 3.4 * scale), 0, Math.PI * 2);
+        ctx.fill();
       }
       function draw(now) {
         if (!fxRailOn()) { clearTrail(); return; }
-        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        var w = viewW(), h = viewH();
+        ctx.clearRect(0, 0, w, h);
         var alive = pts.filter(function (p) { return now - p.t < LIFE; });
         pts = alive;
         sparks = sparks.filter(function (s) { return now - s.t < s.life; });
@@ -6048,7 +6239,7 @@
             ctx.beginPath();
             ctx.moveTo(a0.x, a0.y);
             ctx.lineTo(b0.x, b0.y);
-            ctx.strokeStyle = "rgba(" + mixColor(lf0) + "," + (lf0 * 0.20).toFixed(3) + ")";
+            ctx.strokeStyle = "rgba(" + mixColor(lf0) + "," + (lf0 * 0.22).toFixed(3) + ")";
             ctx.lineWidth = 10 + lf0 * 16;
             ctx.shadowBlur = 24 * lf0;
             ctx.shadowColor = "rgba(236,72,153," + (lf0 * 0.55).toFixed(3) + ")";
@@ -6069,19 +6260,11 @@
             ctx.stroke();
           }
           ctx.shadowBlur = 0;
-          // 头部光球
+        }
+        if (alive.length) {
           var head = alive[alive.length - 1];
           var hlf = Math.max(0.2, 1 - (now - head.t) / LIFE);
-          var hr = 8 + hlf * 12;
-          var hg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, hr);
-          hg.addColorStop(0, "rgba(255,255,255," + (hlf * 0.96).toFixed(3) + ")");
-          hg.addColorStop(0.28, "rgba(255,214,240," + (hlf * 0.76).toFixed(3) + ")");
-          hg.addColorStop(0.62, "rgba(236,72,153," + (hlf * 0.42).toFixed(3) + ")");
-          hg.addColorStop(1, "rgba(124,92,255,0)");
-          ctx.beginPath();
-          ctx.fillStyle = hg;
-          ctx.arc(head.x, head.y, hr, 0, Math.PI * 2);
-          ctx.fill();
+          drawHead(head.x, head.y, hlf, touchActive ? 1.18 : 1);
         }
         // 星屑粒子
         for (var j = 0; j < sparks.length; j++) {
@@ -6101,25 +6284,61 @@
         ctx.shadowBlur = 0;
         requestAnimationFrame(draw);
       }
-      function pushPoint(x, y) {
+      function pushPoint(x, y, immediate) {
         if (!fxRailOn()) return;
+        x = Number(x) || 0; y = Number(y) || 0;
         var now = performance.now();
-        if (now - lastPush < 12) return;
+        if (!immediate && now - lastPush < 14) return;
         lastPush = now;
         pts.push({ x: x, y: y, t: now });
-        if (pts.length > 36) pts.shift();
+        if (pts.length > 40) pts.shift();
         spawnSparks(x, y, now);
-        if (!running) { running = true; requestAnimationFrame(draw); }
+        start();
       }
       document.addEventListener("pointermove", function (e) {
         if (e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return;
-        pushPoint(e.clientX || 0, e.clientY || 0);
+        if (!fxRailOn()) return;
+        mouseActive = true;
+        setGlow(e.clientX, e.clientY, false);
+        pushPoint(e.clientX, e.clientY);
+      }, { passive: true });
+      document.addEventListener("pointerdown", function (e) {
+        if (e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+        if (!fxRailOn()) return;
+        mouseActive = true;
+        setGlow(e.clientX, e.clientY, false);
+        pushPoint(e.clientX, e.clientY, true);
+      }, { passive: true });
+      document.addEventListener("touchstart", function (e) {
+        var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+        if (!t || !fxRailOn()) return;
+        touchActive = true;
+        setGlow(t.clientX, t.clientY, true);
+        pushPoint(t.clientX, t.clientY, true);
       }, { passive: true });
       document.addEventListener("touchmove", function (e) {
         var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
-        if (!t) return;
-        pushPoint(t.clientX || 0, t.clientY || 0);
+        if (!t || !fxRailOn()) return;
+        touchActive = true;
+        setGlow(t.clientX, t.clientY, true);
+        pushPoint(t.clientX, t.clientY);
       }, { passive: true });
+      function endTouch() {
+        touchActive = false;
+        if (!mouseActive) hideGlow();
+      }
+      document.addEventListener("touchend", endTouch, { passive: true });
+      document.addEventListener("touchcancel", endTouch, { passive: true });
+      function onMouseLeave() {
+        mouseActive = false;
+        if (!touchActive) hideGlow();
+      }
+      document.addEventListener("mouseleave", onMouseLeave);
+      window.addEventListener("mouseout", function (e) { if (!e.relatedTarget) onMouseLeave(); });
+      window.addEventListener("blur", function () { mouseActive = false; touchActive = false; hideGlow(); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) { mouseActive = false; touchActive = false; hideGlow(); }
+      });
     })();
     var sp = document.getElementById("scrollProgress");
     var rail = document.getElementById("scrollRail");

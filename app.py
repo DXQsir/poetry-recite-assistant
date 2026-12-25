@@ -1581,16 +1581,16 @@ class App:
             if text:
                 resp["answer"] = plain_llm_text(text)
                 resp["engine"] = "ernie"
-                resp["source"] = "ERNIE 兜底"
+                resp["source"] = "拓展回答"
                 resp["confidence"] = "high"
             else:
                 resp["engine_error"] = err
                 if err and "account_overdue" in err:
-                    resp["note"] = "ERNIE 账号当前欠费或额度不足，先给出诗库检索结果；充值或更换密钥后即可恢复 AI 回答。"
+                    resp["note"] = "当前拓展回答额度不足，先给出诗库检索结果；稍后会自动重试。"
                 else:
-                    resp["note"] = "ERNIE 暂时不可用，先给出诗库检索结果；稍后会自动重试。"
+                    resp["note"] = "拓展回答暂时不可用，先给出诗库检索结果；稍后会自动重试。"
         elif need_llm:
-            resp["note"] = "以下来自诗库检索；接入 ERNIE 后，这类问题会由大模型补充回答。"
+            resp["note"] = "以下来自诗库检索；更多问法稍后会补充回答。"
         return resp
 
     def related_poems(self, question, rule, limit=6):
@@ -1696,6 +1696,7 @@ class App:
 class Handler(BaseHTTPRequestHandler):
     server_version = "ShiSongXiaoJian/3.0"
     protocol_version = "HTTP/1.1"
+    timeout = 25  # 手机浏览器常保留长连接，超时回收，避免断网后陈旧连接堆积
     app = None
 
     def log_message(self, fmt, *args):
@@ -2264,7 +2265,12 @@ def lan_ips():
 
     def score(ip):
         s = 0
-        if ip == route_ip:
+        virtual = (
+            ip.startswith("172.") or
+            ip.startswith("100.") or
+            ip.startswith("198.18.") or ip.startswith("198.19.")
+        )
+        if ip == route_ip and not virtual:
             s += 30
         if ip.startswith("192.168."):
             s += 12
@@ -2273,7 +2279,9 @@ def lan_ips():
         elif ip.startswith("10."):
             s += 10
         elif ip.startswith("172."):
-            s += 2  # 常见 VPN / WSL / 虚拟网卡，优先级放低
+            s -= 14  # 常见 VPN / WSL / 虚拟网卡，避免被误当成主局域网地址
+        elif ip.startswith("100.") or ip.startswith("198.18.") or ip.startswith("198.19."):
+            s -= 20
         return s
 
     return sorted(found, key=lambda ip: (-score(ip), ip))
@@ -2291,8 +2299,15 @@ def mp_config_path():
 
 
 def _mp_candidate_urls(port, primary_ip=None):
-    """给小程序准备的候选服务地址：当前局域网地址排第一，其余网卡（含 Windows 移动热点）作为自动回退。"""
+    """给小程序准备的候选服务地址：当前局域网地址排第一，其余网卡（含 Windows 移动热点）作为自动回退。
+    172.* / 100.* / 198.18.* 通常是 VPN、WSL 等虚拟网卡，手机连不上，不作为候选。"""
     ips = lan_ips()
+    real = [x for x in ips if not (
+        x.startswith("172.") or x.startswith("100.") or
+        x.startswith("198.18.") or x.startswith("198.19.")
+    )]
+    if real:
+        ips = real
     if primary_ip and primary_ip not in ips and _usable_ipv4(primary_ip):
         ips.insert(0, primary_ip)
     urls = []
@@ -2363,6 +2378,8 @@ def watch_lan_ip(port):
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
     """断连类异常不打印堆栈，其它错误照常记录。"""
     daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 128  # 手机浏览器一次会并发拉取多个静态资源，加大监听队列避免偶尔连不上
 
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]

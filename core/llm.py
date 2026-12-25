@@ -100,10 +100,10 @@ class Ernie:
     def chat(self, messages, timeout=None, max_tokens=800, temperature=0.3, json_mode=False):
         """返回 (文本, 错误)。错误为 None 表示成功。"""
         if not self.enabled:
-            return None, "ERNIE 未配置"
+            return None, "拓展回答未配置"
         self._roll_day()
         if self.daily_limit and self.day_calls >= self.daily_limit:
-            self.last_error = "今日 AI 调用已达上限（%d 次）" % self.daily_limit
+            self.last_error = "今日拓展回答次数已达上限（%d 次）" % self.daily_limit
             return None, self.last_error
         try:
             with self.lock:
