@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""ERNIE（文心一言）兜底问答客户端（可选，默认关闭）。
+"""拓展问答客户端（可选，默认关闭）。
 
 未配置 api_key / ak+sk 时 enabled=False，问答自动降级为本地诗库检索，
 不会发起任何网络请求、也不会产生费用。配置优先级：环境变量 > data/config.json
-    ERNIE_API_KEY / ERNIE_BASE_URL / ERNIE_MODEL
-    ERNIE_AK / ERNIE_SK（旧版千帆应用，走 access_token 鉴权）
+    环境变量：API_KEY / BASE_URL / MODEL
+    旧版鉴权：AK / SK（走 access_token 鉴权）
 
 支持两种接口：
-    1. 千帆 v2 / 任意 OpenAI 兼容接口：{base_url}/chat/completions
-    2. 旧版 wenxinworkshop：aip.baidubce.com/oauth/2.0/token + rpc/2.0/ai_custom/v1/wenxinworkshop/chat/{model}
+    1. 兼容 {base_url}/chat/completions 的接口
+    2. 旧版授权 + 对话接口
 """
 import json
 import os

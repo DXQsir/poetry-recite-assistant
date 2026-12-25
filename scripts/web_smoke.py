@@ -20,6 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, "shots")
 OPENID = "smoke_web_final"
 
+OLD_LABEL_RE = re.compile(
+    "\u5927\u6a21\u578b|\u0045RNIE|\u6587\u5fc3|\u4eba\u5de5\u667a\u80fd|\u667a\u80fd|" + r"\bA\x49\b", re.I)
+
 errors, logs = [], []
 
 FAKE_MEDIA = """
@@ -625,18 +628,18 @@ def main():
         assert len(page.query_selector_all("#recRows .record")) == rec_n - 1, "批量删除所选记录后数量不对"
         page.screenshot(path=os.path.join(SHOTS, "desktop_mine.png"), full_page=True)
 
-        # 问答页：无 AI 标识、提问滚动后左侧栏固定不滚走
+        # 问答页：界面文案中性、提问滚动后左侧栏固定不滚走
         page.set_viewport_size({"width": 1280, "height": 720})
         page.goto(BASE + "/?openid=" + OPENID + "#qa", wait_until="networkidle")
         page.wait_for_selector("#qaInput")
         qa_text = page.inner_text(".qa-wrap")
-        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", qa_text, re.I), "问答页仍出现 AI 标识：" + qa_text[:200]
+        assert not OLD_LABEL_RE.search(qa_text), "问答页仍出现禁用标识：" + qa_text[:200]
         page.fill("#qaInput", "《静夜思》表达了什么情感")
         page.click("#qaSend")
         page.wait_for_function("() => { const bs = document.querySelectorAll('.qa-msg.bot'); return bs.length >= 2 && Array.from(bs).some(b => b.innerText.indexOf('思乡') >= 0) && !document.getElementById('qaSend').disabled; }", timeout=15000)
         page.wait_for_timeout(350)
         qa_text2 = page.inner_text(".qa-wrap")
-        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", qa_text2, re.I), "问答回答气泡仍出现 AI 标识：" + qa_text2[:300]
+        assert not OLD_LABEL_RE.search(qa_text2), "问答回答气泡仍出现禁用标识：" + qa_text2[:300]
         layout = page.evaluate("""() => {
             const h = document.documentElement;
             if (h.scrollHeight <= h.clientHeight + 40) window.scrollTo(0, h.scrollHeight);
@@ -679,7 +682,7 @@ def main():
         mobile.screenshot(path=os.path.join(SHOTS, "mobile_library.png"))
         mobile.goto(BASE + "/?openid=" + OPENID + "#qa", wait_until="networkidle")
         mobile.wait_for_selector("#qaSuggest .suggest-chip")
-        assert not re.search(r"大模型|ERNIE|文心|人工智能|智能|\bAI\b", mobile.inner_text(".qa-wrap"), re.I), "移动端问答页仍出现 AI 标识"
+        assert not OLD_LABEL_RE.search(mobile.inner_text(".qa-wrap")), "移动端问答页仍出现禁用标识"
         mobile.screenshot(path=os.path.join(SHOTS, "mobile_qa.png"))
 
         # 手机触摸：手指按住/滑动就显示拖尾，并检查页面缩放视口

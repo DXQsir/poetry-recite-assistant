@@ -277,7 +277,7 @@ class Dataset:
 
     # ------------------------------------------------------------ 名言
     def lucky_poem(self, openid=""):
-        """今日诗签：同一天同一个人固定，只从 32 篇名篇中抽取，不调用大模型。"""
+        """今日诗签：同一天同一个人固定，只从 32 篇名篇中抽取，不调用外部服务。"""
         day = datetime.date.today()
         pool = [p for p in self.poems if p.get("famous")] or self.poems
         seed = int(hashlib.md5((day.isoformat() + "|" + (openid or "")).encode("utf-8")).hexdigest(), 16)
@@ -344,7 +344,7 @@ class Dataset:
     # ------------------------------------------------------------ 挖空
     def blank_positions(self, poem, count=8, seed=None):
         """挖空位置：优先挖重点 / 难点 / 易错字，其余按正文均匀分布，只挖汉字。
-        seed 为 None 时沿用稳定布局；传入 seed/nonce 时每次重新随机（“换一组” / AI 随机挖空）。"""
+        seed 为 None 时沿用稳定布局；传入 seed/nonce 时每次重新随机（“换一组” / 随机挖空）。"""
         plain = poem["plain"]
         plain_meta = self.difficulty(poem)["plain_meta"]
         candidates = [i for i, ch in enumerate(plain) if "\u4e00" <= ch <= "\u9fa5"]

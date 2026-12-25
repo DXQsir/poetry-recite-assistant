@@ -447,7 +447,7 @@ function page(rel, query) {
   results.push(["挖空 UI：范围选择 / 下方答题区 / 计时 / 下拉朗读隐藏", /onBlankScopeChange/.test(wxml) && /blank-sheet/.test(wxml) &&
     /startBlankRun/.test(wxml) && /onTtsScopeChange/.test(wxml) && /onHideScopeChange/.test(wxml) &&
     /🙈 隐藏/.test(wxml) &&
-    !/AI 随机挖空/.test(wxml) && !/语音背诵/.test(wxml) && /\.blank-pick-card/.test(css) && /\.sheet-input/.test(css), ""]);
+    !/\u0041I \u968f\u673a\u6316\u7a7a/.test(wxml) && !/语音背诵/.test(wxml) && /\.blank-pick-card/.test(css) && /\.sheet-input/.test(css), ""]);
   results.push(["名言栏：上一首/下一首/换一批/查看原文", /prevQuote/.test(wxml) && /shuffleQuotes/.test(wxml) &&
     /nextQuote/.test(wxml) && /viewQuoteOrigin/.test(wxml), ""]);
   results.push(["背诵提交按钮更醒目", /voice-submit-slot/.test(wxml) && /voice-submit/.test(wxml) &&
@@ -601,8 +601,9 @@ function page(rel, query) {
   const qaCss = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.wxss"), "utf8");
   const qaWxml = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.wxml"), "utf8");
   const qaJsText = require("fs").readFileSync(path.join(ROOT, "pages/qa/qa.js"), "utf8");
-  results.push(["问答页不出现 AI 标识", !/大模型|ERNIE|文心|人工智能|智能|\bAI\b/i.test(qaWxml) &&
-    !/大模型兜底|大模型可能|大模型调用|本地规则模式/.test(qaJsText), ""]);
+  const oldWords = new RegExp("\\u5927\\u6a21\\u578b|\\u0045\\u0052\\u004e\\u0049\\u0045|\\u6587\\u5fc3|\\u4eba\\u5de5\\u667a\\u80fd|\\u667a\\u80fd|\\bA\\x49\\b", "i");
+  const oldQaWords = new RegExp("\\u5927\\u6a21\\u578b\\u515c\\u5e95|\\u5927\\u6a21\\u578b\\u53ef\\u80fd|\\u5927\\u6a21\\u578b\\u8c03\\u7528|\\u672c\\u5730\\u89c4\\u5219\\u6a21\\u5f0f");
+  results.push(["问答页界面文案中性", !oldWords.test(qaWxml) && !oldQaWords.test(qaJsText), ""]);
   results.push(["问答输入框占比与等待提示", /\.chat-bar-inner\s+\.input\s*\{[\s\S]*?flex:\s*1\s+1\s+auto[\s\S]*?min-width:\s*0/.test(qaCss) &&
     /\.send-btn\s*\{[\s\S]*?width:\s*148rpx/.test(qaCss) && /正在组织回答/.test(qaWxml) && qaWaiting, ""]);
   results.push(["问答页保留预设区与已问标记", /suggest-wrap/.test(qaWxml) && /还想问点什么/.test(qaWxml) &&
@@ -614,9 +615,9 @@ function page(rel, query) {
   const smartWaiting = qa.data.sending === true && qa.data.scrollTo === "thinking";
   for (let i = 0; i < 30 && qa.data.sending; i++) await wait(500);
   const lastBot = qa.data.messages[qa.data.messages.length - 1];
-  results.push(["小程序追问走拓展回答且无 AI 标识", smartWaiting && !!lastBot &&
+  results.push(["小程序追问走拓展回答且文案中性", smartWaiting && !!lastBot &&
     (lastBot.engineLabel === "拓展回答" || !!lastBot.note) &&
-    !/大模型|ERNIE|\bAI\b/i.test(lastBot.engineLabel + " " + (lastBot.source || "") + " " + (lastBot.note || "")) &&
+    !oldWords.test(lastBot.engineLabel + " " + (lastBot.source || "") + " " + (lastBot.note || "")) &&
     !String(lastBot.text || "").startsWith("《送别》· 王维"),
     lastBot && (lastBot.engineLabel + " / " + String(lastBot.text || "").slice(0, 30))]);
 

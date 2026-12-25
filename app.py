@@ -142,7 +142,7 @@ def ensure_cert(host_ip=""):
 
 
 def plain_llm_text(text):
-    """去掉大模型偶尔输出的 Markdown 符号，适合纯文本气泡展示。"""
+    """去掉拓展回答偶尔输出的 Markdown 符号，适合纯文本气泡展示。"""
     s = str(text or "").strip()
     s = re.sub(r"^#{1,6}\s*", "", s, flags=re.M)
     s = re.sub(r"\*\*(.*?)\*\*", r"\1", s)
@@ -1564,11 +1564,11 @@ class App:
                                         "类似", "相关"))
         pure_tips = rule.get("kind") == "tips" or "怎么背" in q or "如何背" in q
         recommend_q = any(k in q for k in ("推荐", "找几首", "来几首", "关于", "有哪些", "几首"))
-        # 诗库已收录创作背景 / 赏析 / 翻译 / 情感 / 作者等资料时直接用诗库结果秒回，不绕道大模型。
+        # 诗库已收录创作背景 / 赏析 / 翻译 / 情感 / 作者等资料时直接用诗库结果秒回，不绕道拓展回答。
         local_fields = rule.get("kind") == "poem" and rule.get("confidence") == "high" and not recommend_q and any(
             k in q for k in ("翻译", "意思", "情感", "表达", "赏析", "手法", "背景", "创作", "作者",
                              "朝代", "字词", "注音", "名句", "重点句", "主旨", "中心"))
-        # 规则能直接答的简单题保持秒回；鉴赏、比较、追问、数量/否定类问题、主题推荐交给大模型。
+        # 规则能直接答的简单题保持秒回；鉴赏、比较、追问、数量/否定类问题、主题推荐交给拓展回答。
         need_llm = rule.get("confidence") != "high" or detailed or recommend_q or (
             followup and rule.get("kind") in ("poem", "recommend", "search", "fallback"))
         if local_fields:
@@ -1594,7 +1594,7 @@ class App:
         return resp
 
     def related_poems(self, question, rule, limit=6):
-        """找同作者/同主题的候选诗文，给大模型做事实参考（如“王维的送别诗还有哪些”）。"""
+        """找同作者/同主题的候选诗文，给拓展回答做事实参考（如“王维的送别诗还有哪些”）。"""
         ref = rule.get("ref") or {}
         ref_id = ref.get("poem_id")
         ref_p = self.ds.get(ref_id) if ref_id else None

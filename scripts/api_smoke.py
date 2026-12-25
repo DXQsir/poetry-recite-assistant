@@ -63,7 +63,7 @@ def main():
     ok("名言与推荐位", len(boot["quotes"]) == 24 and len(boot["featured"]) == 60,
        (len(boot["quotes"]), len(boot["featured"])))
     ok("语音识别状态可查", "enabled" in boot["asr"], boot.get("asr"))
-    ok("语音与大模型状态可查",
+    ok("语音与拓展问答状态可查",
        isinstance(boot["asr"].get("enabled"), bool) and isinstance(boot["llm"].get("enabled"), bool),
        (boot.get("asr"), boot.get("llm")))
     ok("筛选项齐全",
@@ -200,13 +200,13 @@ def main():
     ok("问答返回下一批推荐不重复", len(a2.get("suggestions", [])) == 8 and not (set(a2["suggestions"]) & set(s1)),
        len(a2.get("suggestions", [])))
     a = call("/api/ask", {"question": "用一句话解释赋比兴，并举一个例子"})
-    ok("拓展问题走 ERNIE 或明确降级", bool(a.get("answer")) and
+    ok("拓展问题走拓展回答或明确降级", bool(a.get("answer")) and
        (a.get("engine") == "ernie" or a.get("note") or a.get("engine_error")),
        (a.get("engine"), a.get("confidence"), a.get("engine_error")))
     a3 = call("/api/ask", {"question": "《静夜思》表达了什么情感"})
     ok("简单题继续走高置信规则快答", a3.get("engine") == "rule" and a3.get("kind") == "poem", a3.get("engine"))
     a4 = call("/api/ask", {"question": "就只有一首王维的《送别》吗"})
-    ok("追问/数量类问题交给大模型兜底", bool(a4.get("answer")) and
+    ok("追问/数量类问题交给拓展回答", bool(a4.get("answer")) and
        (a4.get("engine") == "ernie" or a4.get("note") or a4.get("engine_error")) and
        (a4.get("engine") != "ernie" or not str(a4.get("answer", "")).startswith("《送别》· 王维")),
        (a4.get("engine"), a4.get("note"), str(a4.get("answer", ""))[:40]))

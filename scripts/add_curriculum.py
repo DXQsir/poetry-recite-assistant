@@ -2,7 +2,7 @@
 """把统编版小学 / 初中 / 高中必背古诗文补进诗库。
 
 - 诗库中已有的名篇：直接归入对应学段并标记为「精选 / 教材必背」；
-- 诗库中缺少的篇目：调用 ERNIE 生成原文与标题、朝代、作者、情感、译文、
+- 诗库中缺少的篇目：调用拓展回答服务生成原文与标题、朝代、作者、情感、译文、
   赏析、创作背景、字词解析，写入 data/curriculum_cache.json（断点续跑）；
 - 更新 data/poems.json、data/authors.json，并重新统计。
 
@@ -595,11 +595,11 @@ def main():
 
     # 待新增：先读取缓存，再分批请求
     todo = [it for it in plan if (it["stage"] + "|" + it["title"] + "|" + it["author"]) not in cache]
-    print("待 AI 补全：%d，缓存：%d" % (len(todo), len(cache)))
+    print("待补全：%d，缓存：%d" % (len(todo), len(cache)))
     if todo:
         ernie = Ernie(ROOT)
         if not ernie.enabled:
-            raise RuntimeError("ERNIE 未配置，无法补全新篇目")
+            raise RuntimeError("拓展回答未配置，无法补全新篇目")
         # 文言文单独小批量，避免输出过长被截断
         batches = []
         prose = [it for it in todo if it["genre"] == "文"]
