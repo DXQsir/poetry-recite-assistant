@@ -2249,11 +2249,20 @@ def _usable_ipv4(ip):
     return not (parts[0] == 127 or (parts[0] == 169 and parts[1] == 254) or parts[0] == 0)
 
 
+def _is_private_172(ip):
+    """172.16.0.0/12 是合法私网（校园网/企业网常见），不能和 172.30 的 VPN 网卡一概而论。"""
+    try:
+        parts = [int(x) for x in str(ip).split(".")]
+        return len(parts) == 4 and parts[0] == 172 and 16 <= parts[1] <= 31
+    except Exception:
+        return False
+
+
 def lan_ips():
     """列出当前可用的局域网 IPv4，最可能被手机/其他电脑访问的地址排在最前。"""
     route_ip = _probe_route_ip()
     found = set()
-    if route_ip:
+    if route_ip and _usable_ipv4(route_ip):
         found.add(route_ip)
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -2265,23 +2274,23 @@ def lan_ips():
 
     def score(ip):
         s = 0
-        virtual = (
-            ip.startswith("172.") or
+        hard_virtual = (
             ip.startswith("100.") or
             ip.startswith("198.18.") or ip.startswith("198.19.")
         )
-        if ip == route_ip and not virtual:
-            s += 30
+        if ip == route_ip and not hard_virtual:
+            # 默认路由所在网卡就是当前真正联网的网卡（校园网常见 10.* / 172.16-31.*），必须置顶
+            s += 50
         if ip.startswith("192.168."):
             s += 12
             if ip.startswith("192.168.137."):
-                s -= 4  # Windows 移动热点网卡，仅在普通 Wi-Fi 不可用时兜底
+                s -= 10  # Windows 移动热点网卡，仅在普通 Wi-Fi 不可用时兜底
         elif ip.startswith("10."):
             s += 10
-        elif ip.startswith("172."):
-            s -= 14  # 常见 VPN / WSL / 虚拟网卡，避免被误当成主局域网地址
-        elif ip.startswith("100.") or ip.startswith("198.18.") or ip.startswith("198.19."):
-            s -= 20
+        elif _is_private_172(ip):
+            s += 8 if ip == route_ip else 5  # 合法私网；非默认路由的 172.*（如 VPN）降权
+        elif ip.startswith("172.") or hard_virtual:
+            s -= 30  # 公网 172.* / CGNAT / 代理虚拟网卡，避免被误当成主局域网地址
         return s
 
     return sorted(found, key=lambda ip: (-score(ip), ip))
@@ -2299,25 +2308,18 @@ def mp_config_path():
 
 
 def _mp_candidate_urls(port, primary_ip=None):
-    """给小程序准备的候选服务地址：当前局域网地址排第一，其余网卡（含 Windows 移动热点）作为自动回退。
-    172.* / 100.* / 198.18.* 通常是 VPN、WSL 等虚拟网卡，手机连不上，不作为候选。"""
+    """给小程序准备的候选服务地址：当前默认路由地址排第一，普通局域网地址其次，Windows 移动热点兜底。
+    100.* / 198.18.* 等代理虚拟网卡不作为候选；172.* 只有在它是当前主地址时才保留（如校园网 172.23.*）。"""
     ips = lan_ips()
-    real = [x for x in ips if not (
-        x.startswith("172.") or x.startswith("100.") or
-        x.startswith("198.18.") or x.startswith("198.19.")
-    )]
-    if real:
-        ips = real
-    if primary_ip and primary_ip not in ips and _usable_ipv4(primary_ip):
-        ips.insert(0, primary_ip)
-    urls = []
-    for x in ips:
-        u = "http://%s:%d" % (x, port)
-        if u not in urls:
-            urls.append(u)
-    if primary_ip and "http://%s:%d" % (primary_ip, port) not in urls:
-        urls.insert(0, "http://%s:%d" % (primary_ip, port))
-    return urls
+    ordered = []
+    for x in ([primary_ip] if primary_ip else []) + ips:
+        if not x or not _usable_ipv4(x) or x.startswith(("100.", "198.18.", "198.19.")):
+            continue
+        if x.startswith("172.") and x != primary_ip:
+            continue
+        if x not in ordered:
+            ordered.append(x)
+    return ["http://%s:%d" % (x, port) for x in ordered]
 
 
 def sync_miniprogram_config(ip, port=8000):
