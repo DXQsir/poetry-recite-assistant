@@ -919,6 +919,18 @@ function page(rel, query) {
   mine.onFxRailChange({ detail: { value: true } });
   results.push(["滑动轨迹开关关闭时立即清空画布", railOffCleared, mine.data.fxRail]);
 
+  // 性能回归：轻触按钮或指尖轻微抖动不初始化 Canvas、不播放流光动画；拖尾不使用开销很大的 shadowBlur
+  const fxMod = require(path.join(ROOT, "utils/fx.js"));
+  const tapPage = { data: {}, setData() {} };
+  fxMod.move(tapPage, { type: "touchstart", touches: [{ clientX: 100, clientY: 200 }] });
+  fxMod.move(tapPage, { type: "touchmove", touches: [{ clientX: 103, clientY: 202 }] });
+  fxMod.end(tapPage);
+  await wait(80);
+  const tapNoTrail = !tapPage._fxTrail && !tapPage._fxTrailPending && !(tapPage._fxPending || []).length;
+  const noHeavyShadow = !/shadowBlur\s*=/.test(fxCode) && /DPR_CAP = 1\.5/.test(fxCode) && /DRAG_DIST2 = 64/.test(fxCode);
+  results.push(["轻触按钮不启动流光画布且拖尾无高开销阴影", tapNoTrail && noHeavyShadow,
+    "tapTrail=" + (tapPage._fxTrail ? "on" : "off") + ",shadow=" + !noHeavyShadow]);
+
   const mqIdx = (mine.data.quoteFavorites || []).findIndex((x) => x.q === favQuoteText);
   results.push(["我的页显示名言摘抄", !!favQuoteText && mqIdx >= 0, (mine.data.quoteFavorites || []).length]);
   if (mqIdx >= 0) {

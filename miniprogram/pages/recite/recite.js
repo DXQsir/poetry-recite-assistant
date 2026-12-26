@@ -4,6 +4,13 @@ const cfg = require("../../config");
 const { buildLines, fmtTime, modeName, star } = require("../../utils/poem");
 const rail = require("../../utils/rail");
 const fx = require("../../utils/fx");
+const LUCKY_CACHE_KEY = "ss_lucky_daily";
+
+function todayKey() {
+  const d = new Date();
+  const p = (n) => ("0" + n).slice(-2);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
 
 Page({
   data: {
@@ -555,11 +562,16 @@ Page({
   },
 
   // 隐藏模式只更新发生变化的 hidden 字段，不重建整篇逐字结构，避免长诗切换时卡顿
-  applyHideFlags() {
-    const d = this.data;
+  // 可传入本次要同时修改的状态，一次 setData 合并完成，避免切换隐藏模式时两次渲染卡顿
+  applyHideFlags(extra) {
+    const base = extra || {};
+    const d = Object.keys(base).length ? Object.assign({}, this.data, base) : this.data;
     const lines = d.viewLines || [];
-    if (!lines.length) return;
-    const patch = {};
+    if (!lines.length) {
+      if (Object.keys(base).length) this.setData(base);
+      return;
+    }
+    const patch = Object.assign({}, base);
     if (!d.hideMode) {
       for (let i = 0; i < lines.length; i++) {
         const ln = lines[i];
@@ -666,31 +678,31 @@ Page({
       return;
     }
     const next = !this.data.hideMode;
-    this.setData({
+    this.applyHideFlags({
       hideMode: next,
       hidePick: "sent",
       hideAll: next,
       hideRevealed: {},
       hideHidden: {}
-    }, () => this.applyHideFlags());
+    });
   },
 
   onHideScopeChange(e) {
     const idx = Number(e.detail.value) || 0;
     if (idx === 4) {
-      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: false, hideRevealed: {}, hideHidden: {} });
       return;
     }
     if (idx === 0) {
-      this.setData({ hideMode: true, hideAll: true, hidePick: "sent", hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: true, hideAll: true, hidePick: "sent", hideRevealed: {}, hideHidden: {} });
       app.toast("已整首隐藏，点正文逐段显示");
       return;
     }
     if (idx === 3) {
-      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} });
       return;
     }
-    this.setData({ hideMode: true, hidePick: idx === 1 ? "para" : "sent", hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+    this.applyHideFlags({ hideMode: true, hidePick: idx === 1 ? "para" : "sent", hideAll: false, hideRevealed: {}, hideHidden: {} });
     app.toast(idx === 1 ? "点正文里的段落可隐藏 / 显示" : "点正文里的句子可隐藏 / 显示");
   },
 
@@ -708,19 +720,19 @@ Page({
   onHideAct(e) {
     const act = e.currentTarget.dataset.act;
     if (act === "exit") {
-      this.setData({ hideMode: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: false, hideRevealed: {}, hideHidden: {} });
       return;
     }
     if (act === "all") {
-      this.setData({ hideMode: true, hideAll: true, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: true, hideAll: true, hideRevealed: {}, hideHidden: {} });
       return;
     }
     if (act === "revealAll") {
-      this.setData({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: true, hideAll: false, hideRevealed: {}, hideHidden: {} });
       return;
     }
     if (act === "para" || act === "sent") {
-      this.setData({ hideMode: true, hidePick: act, hideAll: false, hideRevealed: {}, hideHidden: {} }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideMode: true, hidePick: act, hideAll: false, hideRevealed: {}, hideHidden: {} });
     }
   },
 
@@ -730,12 +742,12 @@ Page({
       const map = Object.assign({}, this.data.hideRevealed || {});
       if (map[key]) delete map[key];
       else map[key] = true;
-      this.setData({ hideRevealed: map }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideRevealed: map });
     } else {
       const map = Object.assign({}, this.data.hideHidden || {});
       if (map[key]) delete map[key];
       else map[key] = true;
-      this.setData({ hideHidden: map }, () => this.applyHideFlags());
+      this.applyHideFlags({ hideHidden: map });
     }
   },
 
@@ -2722,12 +2734,24 @@ clearBlankTimer() {
       this.setData({ showLuckyModal: true });
       return;
     }
+    // 今日诗签当天固定不变，读本地缓存立即打开，避免每次进页面首次打开都要等接口和 loading 遮罩
+    try {
+      const cache = wx.getStorageSync(LUCKY_CACHE_KEY);
+      if (cache && cache.day === todayKey() && cache.lucky) {
+        this.setData({ lucky: cache.lucky, showLuckyModal: true });
+        return;
+      }
+    } catch (e) { /* ignore */ }
     wx.showLoading({ title: "正在抽取今日诗签…", mask: true });
     api
       .get("/api/lucky")
       .then((res) => {
         wx.hideLoading();
-        this.setData({ lucky: res.lucky || null, showLuckyModal: true });
+        const lucky = res.lucky || null;
+        if (lucky) {
+          try { wx.setStorageSync(LUCKY_CACHE_KEY, { day: todayKey(), lucky: lucky }); } catch (e) { /* ignore */ }
+        }
+        this.setData({ lucky: lucky, showLuckyModal: true });
       })
       .catch((err) => {
         wx.hideLoading();

@@ -374,7 +374,7 @@
 }
 
 /* 今日诗签 */
-.lucky-mask { background: rgba(30, 16, 56, .56); backdrop-filter: blur(8rpx); }
+.lucky-mask { background: rgba(30, 16, 56, .60); }
 .lucky-sheet {
   position: relative; overflow: hidden; width: 88vw; max-width: 660rpx; box-sizing: border-box;
   padding: 34rpx 34rpx 30rpx; border-radius: 38rpx; text-align: center;
@@ -433,7 +433,7 @@
 .lucky-act { margin: 0; border-radius: 22rpx; }
 
 /* 名言原文弹层 */
-.origin-mask { background: rgba(30, 16, 56, .58); backdrop-filter: blur(8rpx); }
+.origin-mask { background: rgba(30, 16, 56, .62); }
 .origin-sheet {
   width: 90vw; max-width: 690rpx; max-height: 84vh; box-sizing: border-box;
   display: flex; flex-direction: column; overflow: hidden;

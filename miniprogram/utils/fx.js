@@ -3,8 +3,10 @@ const KEY_RAIL = "ss_fx_rail";
 const KEY_TAP = "ss_fx_tap";
 const LIFE = 720;
 const SPARK_LIFE = 620;
-const MAX_POINTS = 40;
-const MAX_SPARKS = 44;
+const MAX_POINTS = 32;
+const MAX_SPARKS = 28;
+const DPR_CAP = 1.5; // 拖尾是柔光效果，1.5 倍分辨率足够清晰，能明显降低手机端 Canvas 填充压力
+const DRAG_DIST2 = 64; // 手指移动超过 8px 才启动流光，轻触按钮不再初始化/播放 Canvas 动画
 let seq = 0;
 
 function readBool(key, def) {
@@ -95,7 +97,6 @@ function drawHead(ctx, x, y, alpha, scale) {
   hg.addColorStop(0.60, "rgba(236,72,153," + (alpha * 0.46).toFixed(3) + ")");
   hg.addColorStop(1, "rgba(124,92,255,0)");
   ctx.save();
-  ctx.shadowBlur = 0;
   ctx.beginPath();
   ctx.fillStyle = hg;
   ctx.arc(x, y, hr, 0, Math.PI * 2);
@@ -124,15 +125,17 @@ function drawGlow(ctx, st, now) {
   g.addColorStop(0.48, "rgba(236,72,153," + (0.40 * a).toFixed(3) + ")");
   g.addColorStop(0.72, "rgba(124,92,255,0)");
   ctx.save();
-  ctx.shadowBlur = 0;
   ctx.beginPath();
   ctx.fillStyle = g;
   ctx.arc(st.glowX, st.glowY, r, 0, Math.PI * 2);
   ctx.fill();
+  // 用一圈半透明柔光替代 shadowBlur：视觉接近，真机绘制快很多
+  ctx.beginPath();
+  ctx.fillStyle = "rgba(255,214,240," + (0.32 * a).toFixed(3) + ")";
+  ctx.arc(st.glowX, st.glowY, 13, 0, Math.PI * 2);
+  ctx.fill();
   ctx.beginPath();
   ctx.fillStyle = "rgba(255,255,255," + (0.92 * a).toFixed(3) + ")";
-  ctx.shadowBlur = 12 * a;
-  ctx.shadowColor = "rgba(255,255,255," + (0.9 * a).toFixed(3) + ")";
   ctx.arc(st.glowX, st.glowY, 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
@@ -162,12 +165,16 @@ function clearState(st) {
   st.glowEndAt = 0;
   st.touchActive = false;
   st.lastPush = 0;
+  st.lastDraw = 0;
   try { st.ctx.clearRect(0, 0, st.w, st.h); } catch (e) { /* ignore */ }
 }
 
 function loop(st) {
   if (!railOn()) { clearState(st); return; }
   const now = Date.now();
+  // 高刷屏限到约 60fps，避免 120Hz 下双倍空耗
+  if (st.lastDraw && now - st.lastDraw < 15) { schedule(st); return; }
+  st.lastDraw = now;
   const ctx = st.ctx;
   const w = st.w, h = st.h;
   ctx.clearRect(0, 0, w, h);
@@ -201,13 +208,10 @@ function loop(st) {
         ctx.moveTo(a0.x, a0.y);
         ctx.lineTo(b0.x, b0.y);
         ctx.strokeStyle = "rgba(" + mixColor(lf0) + "," + (lf0 * 0.22).toFixed(3) + ")";
-        ctx.lineWidth = 10 + lf0 * 16;
-        ctx.shadowBlur = 24 * lf0;
-        ctx.shadowColor = "rgba(236,72,153," + (lf0 * 0.55).toFixed(3) + ")";
+        ctx.lineWidth = 12 + lf0 * 18;
         ctx.stroke();
       }
-      // 主拖尾流光
-      ctx.shadowBlur = 0;
+      // 主拖尾流光（用宽底层模拟柔光，不逐段开 shadowBlur，真机帧率更稳）
       for (let i2 = 1; i2 < alive.length; i2++) {
         const a = alive[i2 - 1], b = alive[i2];
         const life = Math.max(0, 1 - (now - b.t) / LIFE);
@@ -215,12 +219,9 @@ function loop(st) {
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.strokeStyle = "rgba(" + mixColor(life) + "," + (0.18 + life * 0.74).toFixed(3) + ")";
-        ctx.lineWidth = 1.2 + life * 4.8;
-        ctx.shadowBlur = 14 * life;
-        ctx.shadowColor = "rgba(236,72,153," + (life * 0.62).toFixed(3) + ")";
+        ctx.lineWidth = 1.4 + life * 5.2;
         ctx.stroke();
       }
-      ctx.shadowBlur = 0;
     }
     if (alive.length) {
       const head = alive[alive.length - 1];
@@ -236,13 +237,14 @@ function loop(st) {
       const sy = s.y + s.vy * (now - s.t) / 1000 + 28 * age * age;
       const sr = s.rad * (0.5 + sa * 0.8);
       ctx.beginPath();
+      ctx.fillStyle = "rgba(236,72,153," + (sa * 0.22).toFixed(3) + ")";
+      ctx.arc(sx, sy, sr * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
       ctx.fillStyle = "rgba(255," + Math.round(190 + 55 * sa) + ",246," + (sa * 0.9).toFixed(3) + ")";
-      ctx.shadowBlur = 12 * sa;
-      ctx.shadowColor = "rgba(236,72,153," + (sa * 0.6).toFixed(3) + ")";
       ctx.arc(sx, sy, sr, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.shadowBlur = 0;
   } catch (e) {
     st.running = false;
     st.raf = 0;
@@ -250,6 +252,10 @@ function loop(st) {
     return;
   }
 
+  schedule(st);
+}
+
+function schedule(st) {
   const tick = () => loop(st);
   try {
     if (st.canvas && typeof st.canvas.requestAnimationFrame === "function") {
@@ -281,7 +287,7 @@ function makeState(info) {
   const sys = windowInfo();
   const w = info.width || sys.windowWidth || 375;
   const h = info.height || sys.windowHeight || 667;
-  const dpr = Math.min(2, Number(sys.pixelRatio) || 2);
+  const dpr = Math.min(DPR_CAP, Number(sys.pixelRatio) || DPR_CAP);
   canvas.width = Math.max(1, Math.floor(w * dpr));
   canvas.height = Math.max(1, Math.floor(h * dpr));
   try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch (e) {
@@ -290,7 +296,7 @@ function makeState(info) {
   return {
     canvas: canvas, ctx: ctx, w: w, h: h, dpr: dpr,
     pts: [], sparks: [], running: false, raf: 0, rafIsCanvas: false,
-    lastPush: 0, touchActive: false,
+    lastPush: 0, lastDraw: 0, touchActive: false,
     glowOn: false, glowX: 0, glowY: 0, glowEndAt: 0, lastTouchAt: 0
   };
 }
@@ -315,23 +321,25 @@ function initTrail(page) {
       page._fxTrailFailed = false;
       const pending = page._fxPending || [];
       page._fxPending = [];
+      const ended = !!page._fxTouchEnded;
+      page._fxTouchEnded = false;
       let last = null;
       for (let i = 0; i < pending.length; i++) {
         const p = pending[i];
         if (!st.lastPush || p.immediate || p.t - st.lastPush >= 14) {
           st.lastPush = p.t;
-          st.touchActive = true;
           pushState(st, p.x, p.y, p.t);
         }
         last = p;
       }
       if (last) {
-        st.glowOn = true;
-        st.glowEndAt = 0;
+        const now = Date.now();
         st.glowX = last.x;
         st.glowY = last.y;
-        st.lastTouchAt = last.t || Date.now();
-        st.touchActive = true;
+        st.lastTouchAt = last.t || now;
+        st.touchActive = !ended;
+        st.glowOn = !ended;
+        st.glowEndAt = ended ? now : 0;
         start(st);
       }
     });
@@ -345,13 +353,36 @@ function move(page, e) {
   if (!page || !railOn()) return;
   const p = point(e);
   const now = Date.now();
-  const immediate = !!(e && e.type === "touchstart");
+  const type = e && e.type;
+  // touchstart 只记起点，不初始化画布、不启动动画：轻触按钮/打开弹层/系统选择器不再卡顿
+  if (type === "touchstart" || !page._fxStart) {
+    page._fxStart = { x: p.x, y: p.y, t: now };
+    page._fxDragging = false;
+    page._fxTouchEnded = false;
+    return;
+  }
+  const startPos = page._fxStart;
+  if (!page._fxDragging) {
+    const dx = p.x - startPos.x;
+    const dy = p.y - startPos.y;
+    if (dx * dx + dy * dy < DRAG_DIST2) return;
+    page._fxDragging = true;
+    page._fxTouchEnded = false;
+    if (page._fxTrail) {
+      const old = page._fxTrail;
+      old.pts = [];
+      old.sparks = [];
+      old.lastPush = 0;
+    } else {
+      page._fxPending = [{ x: startPos.x, y: startPos.y, t: startPos.t, immediate: true }];
+    }
+  }
   if (!page._fxTrail) {
     if (page._fxTrailFailed) return;
     const list = page._fxPending || (page._fxPending = []);
-    list.push({ x: p.x, y: p.y, t: now, immediate: immediate });
-    if (list.length > 32) list.shift();
-    if (Date.now() >= (page._fxTrailRetryAt || 0)) initTrail(page);
+    list.push({ x: p.x, y: p.y, t: now, immediate: false });
+    if (list.length > 36) list.shift();
+    if (now >= (page._fxTrailRetryAt || 0)) initTrail(page);
     return;
   }
   const st = page._fxTrail;
@@ -361,7 +392,7 @@ function move(page, e) {
   st.glowY = p.y;
   st.lastTouchAt = now;
   st.touchActive = true;
-  if (!immediate && st.lastPush && now - st.lastPush < 14) {
+  if (st.lastPush && now - st.lastPush < 14) {
     start(st);
     return;
   }
@@ -372,6 +403,10 @@ function move(page, e) {
 
 function end(page) {
   if (!page) return;
+  page._fxStart = null;
+  page._fxDragging = false;
+  page._fxTouchEnded = true;
+  if (page._fxTrailPending) return; // 极快甩动时等画布初始化完成，再补画一次并淡出
   page._fxPending = [];
   const st = page._fxTrail;
   if (!st) return;
@@ -385,6 +420,9 @@ function end(page) {
 
 function clear(page) {
   if (!page) return;
+  page._fxStart = null;
+  page._fxDragging = false;
+  page._fxTouchEnded = false;
   page._fxPending = [];
   if (page._fxTrail) clearState(page._fxTrail);
 }
