@@ -3,11 +3,18 @@ const rail = require("../../utils/rail");
 const fx = require("../../utils/fx");
 const api = require("../../utils/api");
 
+// 首页卡片规则文案精简为一到两行，避免两列卡片被长说明撑高
+const RULE_SHORT = {
+  chain: "每局 5 题 · 选下一句",
+  feihua: "每局 5 题 · 默写诗句，可看提示",
+  guess_poem: "每局 5 题 · 选篇名",
+  guess_author: "每局 5 题 · 选作者"
+};
 const FALLBACK = [
-  { kind: "chain", name: "上下句接龙", icon: "🔗", desc: "给出一句，接出下一句", rule: "每局 5 题，选出正确的下一句。" },
-  { kind: "feihua", name: "飞花令", icon: "🌸", desc: "给定令字，默写含令字的诗句", rule: "输入含令字的完整诗句（至少 4 字），可看出处/首字提示。" },
-  { kind: "guess_poem", name: "猜古诗文", icon: "🔍", desc: "读译文线索，猜出篇名", rule: "每局 5 题，根据线索选出篇名。" },
-  { kind: "guess_author", name: "猜作者", icon: "🧠", desc: "读名句，猜出自哪位诗人", rule: "每局 5 题，根据名句选出作者。" }
+  { kind: "chain", name: "上下句接龙", icon: "🔗", desc: "给出一句，接出下一句", rule: RULE_SHORT.chain },
+  { kind: "feihua", name: "飞花令", icon: "🌸", desc: "看令字默写含令字的诗句", rule: RULE_SHORT.feihua },
+  { kind: "guess_poem", name: "猜古诗文", icon: "🔍", desc: "读译文线索，猜出篇名", rule: RULE_SHORT.guess_poem },
+  { kind: "guess_author", name: "猜作者", icon: "🧠", desc: "读名句，猜出自哪位诗人", rule: RULE_SHORT.guess_author }
 ];
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -114,6 +121,7 @@ Page({
         patch.kinds = (gs.kinds || FALLBACK).map((k) => {
           const s = (gs.stats || {})[k.kind] || { plays: 0, best: 0 };
           return Object.assign({}, k, {
+            rule: RULE_SHORT[k.kind] || k.rule,
             plays: s.plays || 0,
             best: s.best || 0,
             statText: s.plays ? "最佳 " + s.best + "/5 · " + s.plays + " 局" : "尚未挑战"
