@@ -152,6 +152,7 @@ Page({
   onFxRailChange(e) {
     const on = !!(e.detail && e.detail.value);
     fx.setRail(on);
+    if (!on) fx.clear(this);
     this.setData({ fxRail: on, fxTrail: [] });
     rail.refresh(this);
     app.toast(on ? "已开启滑动轨迹" : "已关闭滑动轨迹");
@@ -799,5 +800,9 @@ Page({
 
   onPageMove(e) {
     fx.move(this, e);
+  },
+
+  onPageMoveEnd() {
+    fx.end(this);
   },
 });

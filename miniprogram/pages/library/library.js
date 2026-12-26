@@ -648,4 +648,8 @@ Page({
   onPageMove(e) {
     fx.move(this, e);
   },
+
+  onPageMoveEnd() {
+    fx.end(this);
+  },
 });

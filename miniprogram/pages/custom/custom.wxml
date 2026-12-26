@@ -1,6 +1,6 @@
 <import src="/templates/rail.wxml" />
 <import src="/templates/fx.wxml" />
-<view class="page custom-page" bindtap="onPageTap" bindtouchstart="onPageMove" bindtouchmove="onPageMove">
+<view class="page custom-page" bindtap="onPageTap" bindtouchstart="onPageMove" bindtouchmove="onPageMove" bindtouchend="onPageMoveEnd" bindtouchcancel="onPageMoveEnd">
   <view class="c-hero">
     <view class="row-between">
       <view class="grow c-hero-text">

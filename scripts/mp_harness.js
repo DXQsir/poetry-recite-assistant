@@ -78,8 +78,69 @@ function request(opts) {
   r.end(body || undefined);
 }
 
+// 滑动轨迹 Canvas 2D 测试桩：记录实际绘制调用
+let fxDrawStats = { clears: 0, strokes: 0, fills: 0 };
+let fxCanvasNode = null;
+function mockFxContext(stats) {
+  return {
+    shadowBlur: 0, shadowColor: "", fillStyle: "", strokeStyle: "", lineWidth: 1, lineCap: "", lineJoin: "",
+    clearRect() { stats.clears += 1; }, save() {}, restore() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {},
+    stroke() { stats.strokes += 1; }, fill() { stats.fills += 1; },
+    createRadialGradient() { return { addColorStop() {} }; },
+    setTransform() {}, scale() {}
+  };
+}
+function makeFxCanvas() {
+  let ctx = null;
+  let rafSeq = 0;
+  const timers = {};
+  return {
+    width: 0, height: 0,
+    getContext() { if (!ctx) ctx = mockFxContext(fxDrawStats); return ctx; },
+    requestAnimationFrame(fn) {
+      const id = ++rafSeq;
+      timers[id] = setTimeout(() => { delete timers[id]; fn(Date.now()); }, 16);
+      return id;
+    },
+    cancelAnimationFrame(id) { if (timers[id]) { clearTimeout(timers[id]); delete timers[id]; } }
+  };
+}
+function makeSelectorQuery() {
+  const tasks = [];
+  const q = {
+    in() { return q; },
+    select(sel) {
+      const t = { sel };
+      tasks.push(t);
+      return {
+        fields(opts) { t.mode = "fields"; t.opts = opts; return q; },
+        boundingClientRect() { t.mode = "rect"; return q; }
+      };
+    },
+    selectViewport() {
+      const t = { sel: "__viewport" };
+      tasks.push(t);
+      return { scrollOffset() { t.mode = "scroll"; return q; } };
+    },
+    exec(cb) {
+      const res = tasks.map((t) => {
+        if (t.sel === "#fxTrail") {
+          fxCanvasNode = makeFxCanvas();
+          return { node: fxCanvasNode, width: 375, height: 667 };
+        }
+        if (t.sel === "__viewport") return { scrollTop: 0 };
+        return { width: 375, height: 1200, top: 0, left: 0 };
+      });
+      setTimeout(() => cb && cb(res), 0);
+    }
+  };
+  return q;
+}
+
 global.wx = {
   request,
+  createSelectorQuery: makeSelectorQuery,
   getStorageSync: (k) => storage[k] || "",
   setStorageSync: (k, v) => (storage[k] = v),
   removeStorageSync: (k) => { delete storage[k]; },
@@ -820,18 +881,43 @@ function page(rel, query) {
   mine.toggleFold({ currentTarget: { dataset: { key: "fx" } } });
   results.push(["互动设置可收起 / 展开", fxFoldOn && mine.data.fold.fx === false && /data-key="fx"/.test(mineWxml) && /fold\.fx/.test(mineWxml), mine.data.fold.fx]);
 
-  // 滑动轨迹：触摸滑动拖尾（全页面挂载）
+  // 滑动轨迹：Canvas 2D 流光拖尾（与网页端同一套参数与算法，全页面挂载）
   const fxWxml = require("fs").readFileSync(path.join(ROOT, "templates/fx.wxml"), "utf8");
-  mine.onPageMove({ touches: [{ clientX: 130, clientY: 260 }] });
-  await wait(30);
+  const fxCode = require("fs").readFileSync(path.join(ROOT, "utils/fx.js"), "utf8");
+  fxDrawStats = { clears: 0, strokes: 0, fills: 0 };
+  mine.onPageMove({ type: "touchstart", touches: [{ clientX: 130, clientY: 260 }] });
+  await wait(45);
+  mine.onPageMove({ type: "touchmove", touches: [{ clientX: 170, clientY: 290 }] });
+  mine.onPageMove({ type: "touchmove", touches: [{ clientX: 215, clientY: 320 }] });
+  await wait(70);
   const pageNames = ["author", "circle", "custom", "detail", "games", "library", "mine", "post", "qa", "recite"];
   const allMoveBound = pageNames.every((n) => {
     const w = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".wxml"), "utf8");
     const j = require("fs").readFileSync(path.join(ROOT, "pages", n, n + ".js"), "utf8");
-    return /bindtouchstart="onPageMove"/.test(w) && /bindtouchmove="onPageMove"/.test(w) && /onPageMove\(e\)/.test(j) && /fx\.move\(this, e\)/.test(j) &&
+    return /bindtouchstart="onPageMove"/.test(w) && /bindtouchmove="onPageMove"/.test(w) &&
+      /bindtouchend="onPageMoveEnd"/.test(w) && /bindtouchcancel="onPageMoveEnd"/.test(w) &&
+      /onPageMove\(e\)/.test(j) && /fx\.move\(this, e\)/.test(j) && /onPageMoveEnd\(\)/.test(j) && /fx\.end\(this\)/.test(j) &&
       /fxTrail: fxTrail/.test(w) && /fxTrail: \[\]/.test(j);
   });
-  results.push(["滑动轨迹鼠标/触摸拖尾", allMoveBound && (mine.data.fxTrail || []).length > 0 && /trail-dot/.test(fxWxml), (mine.data.fxTrail || []).length]);
+  const trailState = mine._fxTrail;
+  const canvasActive = !!(trailState && (trailState.pts.length > 0 || trailState.sparks.length > 0) &&
+    fxDrawStats.strokes > 0 && fxDrawStats.fills > 0);
+  const sameAsWeb = /LIFE = 720/.test(fxCode) && /SPARK_LIFE = 620/.test(fxCode) &&
+    /drawHead/.test(fxCode) && /spawnSparks/.test(fxCode) && /drawGlow/.test(fxCode) &&
+    /createRadialGradient/.test(fxCode) && /type="2d"/.test(fxWxml) && /id="fxTrail"/.test(fxWxml) &&
+    !/trail-dot/.test(fxWxml);
+  results.push(["滑动轨迹 Canvas 流光（与网页端一致）", allMoveBound && canvasActive && sameAsWeb,
+    trailState ? ("pts=" + trailState.pts.length + ",sparks=" + trailState.sparks.length + ",strokes=" + fxDrawStats.strokes) : "no-state"]);
+
+  mine.onPageMoveEnd();
+  await wait(1100);
+  const trailStopped = !!(trailState && trailState.running === false && trailState.pts.length === 0 && trailState.sparks.length === 0);
+  results.push(["滑动轨迹松手后自动淡出并停止绘制", trailStopped,
+    trailState ? ("running=" + trailState.running + ",pts=" + trailState.pts.length + ",sparks=" + trailState.sparks.length) : "no-state"]);
+  mine.onFxRailChange({ detail: { value: false } });
+  const railOffCleared = !!(trailState && trailState.pts.length === 0 && !trailState.running);
+  mine.onFxRailChange({ detail: { value: true } });
+  results.push(["滑动轨迹开关关闭时立即清空画布", railOffCleared, mine.data.fxRail]);
 
   const mqIdx = (mine.data.quoteFavorites || []).findIndex((x) => x.q === favQuoteText);
   results.push(["我的页显示名言摘抄", !!favQuoteText && mqIdx >= 0, (mine.data.quoteFavorites || []).length]);
