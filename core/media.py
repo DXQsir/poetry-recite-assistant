@@ -13,6 +13,9 @@ CHUNK_SECONDS = 55
 MAX_SECONDS = 300
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 def _ffmpeg():
     exe = shutil.which("ffmpeg")
     if exe:
@@ -20,6 +23,8 @@ def _ffmpeg():
     # 隐藏后台 / 服务方式启动时 PATH 可能被裁剪，回退到常见安装位置
     local = os.environ.get("LOCALAPPDATA", "")
     candidates = [
+        os.path.join(ROOT, "runtime", "ffmpeg"),
+        os.path.join(ROOT, "runtime"),
         os.path.join(local, "Microsoft", "WinGet", "Packages"),
         r"C:\Program Files\ffmpeg\bin",
         r"C:\ffmpeg\bin",
