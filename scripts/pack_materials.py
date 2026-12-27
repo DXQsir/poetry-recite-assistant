@@ -51,6 +51,11 @@ INTRO = r"""# 诗诵小检 · 古诗文背诵检查助手｜毕设资料包说�
 
 > 交付形态说明：按任务书要求，**主交付为微信小程序端**（`miniprogram/`）；网页端（`web/`）是与小程序共用同一套后端、同一套诗库与判分规则的**技术备选与答辩演示端**，便于在电脑上完整演示而不依赖手机扫码。
 
+> 想要「不用装环境、双击就能跑」的版本，下载 **全功能免安装版（约 280 MB）**：内置 Python 3.15、全部依赖、离线语音识别与朗读模型、sherpa-onnx 运行库与 ffmpeg，解压后双击 `启动.bat`，浏览器打开 <http://127.0.0.1:8000/> 即可。
+> 下载：<https://github.com/DXQsir/poetry-recite-assistant/releases/download/v1.0.0/shisong-xiaojian-full-portable-20261227.zip>
+> 本资料包下载：<https://github.com/DXQsir/poetry-recite-assistant/releases/download/v1.0.0/shisong-xiaojian-materials-20261227.zip>
+> 发布页：<https://github.com/DXQsir/poetry-recite-assistant/releases/tag/v1.0.0>
+
 ## 一、包里有什么
 
 ```
