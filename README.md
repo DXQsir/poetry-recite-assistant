@@ -28,14 +28,13 @@
 >
 > **上上轮更新（2026-12-18 深夜）**：详情页改为默认注音，去掉「注音」与「朗读全诗」按钮以及单句 / 字词朗读；「收藏全诗」「去背诵」移到标题右侧右上角并略低于标题；背诵页原文区去掉冗余的「挖空」下拉，只保留下方独立挖空练习的配置区；朗读 / 隐藏的下拉菜单、自选范围弹窗与下方挖空配置全部改为卡片式宫格（图标 + 标题 + 说明）；诗库筛选重做为筛选卡片（搜索框、精选按钮、学段 pill、四个下拉与可移除的当前条件标签）；精选古诗文为 **1256 篇**（含 950 篇拓展名篇，选拓展 + 精选可筛出 950 篇）；搜索跨字段绑定标题、原文、译文、创作背景、赏析、作者背景与字词解析等；动态「换一批」时整条动态流一起重排，顶部与下方的诗友动态都会刷新；名言「查看原文」弹窗不再重复引用名句，而是直接在原文中用黄色高亮标出名言。上轮及此前功能（挖空下方答题区与框外暂停 3 次、字词赏析常显、滑动轨迹、批量操作、多计划、小玩法、23 枚勋章、自背篇目、飞花令文本题、小程序语音等）全部保留。下文若与本节冲突，以本节为准。
 
-## 下载（免安装）
+## 下载（一个包搞定）
 
-不想装 Python、也不想下载模型，可直接拿打包好的整包：
+一个压缩包同时满足「直接运行演示」与「源码归档审阅」，解压后双击 `启动.bat` 即可，不需要装 Python、不需要联网、不需要另外下载模型：
 
-| 包 | 大小 | 用途 | 下载 |
+| 包 | 大小 | 内容 | 下载 |
 |---|---|---|---|
-| 全功能免安装版 | 约 280 MB | 内置 Python 3.15、全部依赖、离线语音识别与朗读模型、sherpa-onnx 运行库、ffmpeg 9.1；解压双击 `启动.bat`，浏览器打开 <http://127.0.0.1:8000/> 即用，无需安装、无需联网 | [shisong-xiaojian-full-portable-20261227.zip](https://github.com/DXQsir/poetry-recite-assistant/releases/download/v1.0.0/shisong-xiaojian-full-portable-20261227.zip) |
-| 毕设资料包 | 约 9 MB | 源码 + 文档 + 小程序端与网页端运行截图，供归档审阅 | [shisong-xiaojian-materials-20261227.zip](https://github.com/DXQsir/poetry-recite-assistant/releases/download/v1.0.0/shisong-xiaojian-materials-20261227.zip) |
+| 完整交付包 | 约 286 MB | 便携 Python 3.15 与全部依赖、离线语音识别（Paraformer）与朗读（Matcha-TTS + Vocos）模型 218 MB、sherpa-onnx 运行库、ffmpeg 9.1；完整源码（`core` / `web` / `miniprogram` / `data` / `scripts`）、`README.md`、`提交清单.md`、双端运行截图 21 张 | [shisong-xiaojian-all-in-one-20261228.zip](https://github.com/DXQsir/poetry-recite-assistant/releases/download/v1.0.0/shisong-xiaojian-all-in-one-20261228.zip) |
 
 发布页：<https://github.com/DXQsir/poetry-recite-assistant/releases/tag/v1.0.0>（附 SHA256 校验值，与本地文件一致）。国内网络下载慢时，可在直链前加加速前缀，例如 `https://ghfast.top/` + 原直链。
 
