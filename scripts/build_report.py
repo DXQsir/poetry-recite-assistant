@@ -4,8 +4,10 @@ import os
 import json
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.section import WD_SECTION
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 ROOT = r"D:\毕设-背诵助手"
@@ -40,10 +42,11 @@ def body(doc, text, size=12, bold=False, first_indent=True, spacing=1.5, align=N
 
 def h1(doc, text):
     p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(12)
-    p.paragraph_format.space_after = Pt(6)
+    p.paragraph_format.space_after = Pt(10)
     r = p.add_run(text)
-    set_font(r, HEI, 16, True)
+    set_font(r, SONG, 14, True)
     return p
 
 
@@ -52,7 +55,7 @@ def h2(doc, text):
     p.paragraph_format.space_before = Pt(8)
     p.paragraph_format.space_after = Pt(4)
     r = p.add_run(text)
-    set_font(r, HEI, 13, True)
+    set_font(r, SONG, 12, True)
     return p
 
 
@@ -61,7 +64,7 @@ def h3(doc, text):
     p.paragraph_format.space_before = Pt(6)
     p.paragraph_format.space_after = Pt(2)
     r = p.add_run(text)
-    set_font(r, HEI, 12, True)
+    set_font(r, SONG, 12, True)
     return p
 
 
@@ -118,26 +121,125 @@ def build_report():
     ds = m["dataset"]
     doc = new_doc()
 
-    # 封面
+    # ---------- 封面（按学院模板） ----------
+    for _ in range(3):
+        doc.add_paragraph()
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.line_spacing = 1.5
+    r = p.add_run("中山职业技术学院"); set_font(r, SONG, 18)
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.line_spacing = 1.5
+    r = p.add_run("毕 业 大 作 业 （综 合 实 训）"); set_font(r, SONG, 24, True)
     for _ in range(4):
         doc.add_paragraph()
-    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("毕业设计（论文）报告"); set_font(r, HEI, 26, True)
-    doc.add_paragraph()
-    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("诗诵小检：古诗文背诵检查与问答助手"); set_font(r, HEI, 20, True)
-    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("——基于离线语音识别与加权对齐评分的双端系统"); set_font(r, HEI, 14)
-    for _ in range(6):
-        doc.add_paragraph()
-    info = [("学　　院", "信息工程学院"), ("专　　业", "人工智能"),
-            ("班　　级", "24 人工智能 2 班"), ("学生姓名", "邓显青"),
-            ("学　　号", "16127240205"), ("指导教师", "刘艳飞"),
-            ("完成日期", "2026 年 12 月")]
-    for k, v in info:
-        p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = p.add_run("%s：%s" % (k, v)); set_font(r, SONG, 14)
+    cover = [("题　　　目", "诗诵小检：古诗文背诵检查与问答助手"),
+             ("系　　　部", "信息工程学院"),
+             ("专业、班级", "24 人工智能 2 班"),
+             ("姓　　　名", "邓显青、唐家燚、黎子圯"),
+             ("指 导 教 师", "刘艳飞"),
+             ("完 成 时 间", "2026.12.31")]
+    for k, v in cover:
+        p = doc.add_paragraph()
+        p.paragraph_format.line_spacing = 1.5
+        p.paragraph_format.left_indent = Cm(3.4)
+        r = p.add_run("%s：%s" % (k, v)); set_font(r, SONG, 14, True)
     doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
+
+    # ---------- 任务书 ----------
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_after = Pt(12)
+    r = p.add_run("毕 业 大 作 业（综合实训）任 务 书"); set_font(r, SONG, 18, True)
+    doc.add_paragraph()
+    task = [
+        ("1、题　　目：", "古诗文背诵检查与问答助手"),
+        ("2、内容要求：", "本项目开发古诗文背诵检查与问答助手。核心功能包括：基于序列对齐技术实现文本/语音背诵的错漏字识别与评分；"
+                    "基于大模型构建知识库实现检索增强问答与溯源；以及适龄化分级交互界面。技术要求：构建不少于 100 篇原文及 500 条错误样本库，"
+                    "设置基线与改进算法对比，确保检测 F1 值 ≥0.85、问答准确率 ≥80%。系统需使用飞桨/ERNIE 框架，具备可交互界面。"),
+    ]
+    for k, v in task:
+        p = doc.add_paragraph(); p.paragraph_format.line_spacing = 1.5
+        r = p.add_run(k); set_font(r, SONG, 14)
+        r = p.add_run(v); set_font(r, SONG, 14)
+    p = doc.add_paragraph(); p.paragraph_format.line_spacing = 1.5
+    r = p.add_run("3、实施步骤："); set_font(r, SONG, 14)
+    steps = ["（1）根据所选题目，各小组成员进行分工。",
+             "（2）需求分析与古诗文原文及错误语料采集清洗。",
+             "（3）古诗文知识库与背诵样本数据库结构设计。",
+             "（4）基线比对纠错与检索增强问答模块编写。",
+             "（5）适龄化背诵检查与知识问答前端界面开发。",
+             "（6）语音识别接入与系统后端接口集成开发。",
+             "（7）整理总结，制作 ppt，书写综合实训手册及论文。"]
+    for s in steps:
+        p = doc.add_paragraph(); p.paragraph_format.line_spacing = 1.5
+        p.paragraph_format.left_indent = Cm(0.75)
+        r = p.add_run(s); set_font(r, SONG, 14)
+    p = doc.add_paragraph(); p.paragraph_format.line_spacing = 1.5
+    p.paragraph_format.space_before = Pt(6)
+    r = p.add_run("4、本毕业大作业（综合实训）任务书于 2026 年 11 月 20 日发出，应于 2026 年 12 月 31 日完成，然后进行成绩评定。")
+    set_font(r, SONG, 14)
+
+    # ---------- 工作记录表 ----------
+    doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
+    rec = [["13 周", "选题确认；需求梳理与任务书指标拆解；诗库初版采集（数百篇）与字段整理", "全员"],
+           ["14 周", "诗库扩充与清洗（扩至 %d 篇，去重 54 组、缺字修复 53 字）；错误样本集 560 条与问答集 500 条构建" % ds["poems"], "组长统筹"],
+           ["15 周", "对齐与四类错误识别算法；拼音容错与难字判定；基线对比与指标实验（macro-F1 %.4f）" % m["macro_f1"], "算法"],
+           ["16 周", "后端 47 个接口与 16 张数据表；小程序与网页双端界面；局域网地址同步与 8848 直连", "应用"],
+           ["17 周", "四项性能优化；五层测试（146 / 176 / 141 项）；离线 ASR/TTS 接入；报告、PPT 与答辩准备", "整合"]]
+    t = doc.add_table(rows=1, cols=4)
+    t.style = "Table Grid"
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    head = ["", "时间（周次）", "完 成 事 项", "备　注"]
+    for i, h in enumerate(head):
+        c = t.rows[0].cells[i]; c.text = ""
+        r = c.paragraphs[0].add_run(h); set_font(r, SONG, 10.5, True)
+        c.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for row in rec:
+        cells = t.add_row().cells
+        cells[0].text = ""
+        for i, v in enumerate(row, start=1):
+            cells[i].text = ""
+            r = cells[i].paragraphs[0].add_run(v); set_font(r, SONG, 10.5)
+            if i == 1:
+                cells[i].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    first = t.cell(1, 0).merge(t.cell(len(rec), 0))
+    first.text = ""
+    r = first.paragraphs[0].add_run("工\n作\n记\n录"); set_font(r, SONG, 10.5)
+    for row in t.rows:
+        row.cells[0].width = Cm(1.4)
+        row.cells[1].width = Cm(3.0)
+        row.cells[2].width = Cm(8.4)
+        row.cells[3].width = Cm(2.4)
+
+    # ---------- 正文另起一节，页脚「共 X 页 第 Y 页」 ----------
+    sec = doc.add_section(WD_SECTION.NEW_PAGE)
+    sec.footer.is_linked_to_previous = False
+    fp = sec.footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    def fld(par, instr):
+        run = par.add_run()
+        set_font(run, SONG, 10.5)
+        b = OxmlElement("w:fldChar"); b.set(qn("w:fldCharType"), "begin")
+        it = OxmlElement("w:instrText"); it.set(qn("xml:space"), "preserve"); it.text = instr
+        e = OxmlElement("w:fldChar"); e.set(qn("w:fldCharType"), "end")
+        run._r.append(b); run._r.append(it); run._r.append(e)
+
+    r = fp.add_run("共 "); set_font(r, SONG, 10.5)
+    fld(fp, " NUMPAGES ")
+    r = fp.add_run(" 页   第 "); set_font(r, SONG, 10.5)
+    fld(fp, " PAGE ")
+    r = fp.add_run(" 页"); set_font(r, SONG, 10.5)
+    try:
+        doc.settings.element.append(OxmlElement("w:updateFields"))
+    except Exception:
+        pass
+
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(0)
+    r = p.add_run("毕业大作业（综合实训）正文"); set_font(r, SONG, 14, True)
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = p.add_run("诗诵小检：古诗文背诵检查与问答助手"); set_font(r, SONG, 14, True)
+    doc.add_paragraph()
 
     # 摘要
     h1(doc, "摘　要")
@@ -164,12 +266,18 @@ def build_report():
     r = p.add_run("古诗文背诵；语音识别；编辑距离对齐；加权评分；微信小程序；离线推理"); set_font(r, SONG, 12)
     doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
 
-    # 目录
+    # 目录（页码由 runtime\toc_pages.json 提供，缺失时留空）
     h1(doc, "目　录")
-    for line in ["1  绪论", "2  需求分析", "3  系统总体设计", "4  数据集建设", "5  核心算法设计",
+    toc = {}
+    toc_json = os.path.join(ROOT, "runtime", "toc_pages.json")
+    if os.path.exists(toc_json):
+        toc = json.load(open(toc_json, encoding="utf-8"))
+    for line in ["摘　要", "1  绪论", "2  需求分析", "3  系统总体设计", "4  数据集建设", "5  核心算法设计",
                  "6  系统实现", "7  测试与指标", "8  部署与运行", "9  总结与展望", "致　谢", "参考文献", "附录"]:
         p = doc.add_paragraph(); p.paragraph_format.line_spacing = 1.5
+        p.paragraph_format.tab_stops.add_tab_stop(Cm(15.2), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
         r = p.add_run(line); set_font(r, SONG, 12)
+        r = p.add_run("\t%s" % toc.get(line, "")); set_font(r, SONG, 12)
     doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
 
     # 1 绪论
@@ -183,7 +291,7 @@ def build_report():
               "并区分错字、漏字、多字、换序四类差异；三是把差异换算成学生看得懂的分数、逐字标记与改进建议。"
               "这三步恰好对应语音识别、序列对齐与规则评分三个成熟技术方向，但直接拼装会带来工程上的新问题——"
               "网络依赖、模型授权、局域网内手机与电脑不通、儿童界面不适龄等。本文的工作就是把这条链路做成一个"
-              "**可离线、可零安装部署、双端一致**的完整系统，并在真实教学场景（课堂演示 + 学生手机自测）中跑通。")
+              "可离线、可零安装部署、双端一致的完整系统，并在真实教学场景（课堂演示 + 学生手机自测）中跑通。")
     h2(doc, "1.2  国内外研究现状")
     body(doc, "（1）作文与口语自动评分。自动作文评分（Automated Essay Scoring）以特征工程或预训练模型回归分数，"
               "关注篇章级质量；背诵检查与之不同，它要求逐字级对齐并给出错误类型与位置，属于「短文本严格比对」问题，"
@@ -226,7 +334,7 @@ def build_report():
     h2(doc, "2.1  用户与使用场景")
     body(doc, "系统面向三类使用者：① 中小学生，课前预习、课后自测，用手机随时背、随时录；② 语文教师，课堂上用电脑投屏演示、"
               "抽查学生背诵并现场给出逐字反馈；③ 家长与旁听者，查看孩子的背诵记录与错误分布。"
-              "由此确定两条主线场景：**手机端碎片化自测**（微信小程序，竖屏、单手操作、适龄大字）与**电脑端课堂演示**"
+              "由此确定两条主线场景：手机端碎片化自测（微信小程序，竖屏、单手操作、适龄大字）与电脑端课堂演示"
               "（浏览器打开即用，宽屏、键盘鼠标操作、可投屏）。")
     h2(doc, "2.2  功能需求")
     body(doc, "背诵检查是核心。要求支持文本输入与语音输入两种方式；精准识别错字、漏字、多字、换序四类错误并按固定色标着色"
@@ -566,7 +674,30 @@ def build_report():
               "core/sherpa_asr.py 与 core/sherpa_tts.py 通过 ctypes 绑定 sherpa-onnx；core/tcp_bridge.py 提供 8848 端口转发；"
               "scripts/build_datasets.py 生成两份数据集；scripts/build_metrics.py 产出指标；scripts/validate_data.py 负责数据校验。")
 
-    path = os.path.join(OUT, "01-毕设报告-诗诵小检.docx")
+    # ---------- 自我总结与评语 ----------
+    doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
+    t = doc.add_table(rows=4, cols=2)
+    t.style = "Table Grid"
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    labels = ["自 我 总 结", "指导教师评语", "成　　　绩", "备　　　注"]
+    summary = ("本人承担系统算法实现与项目统筹：完成对齐判分、拼音容错、难字与加权评分，把诗库从初版数百篇扩充到 3340 篇，"
+               "重做后端 47 个接口与两端界面，并解决局域网内小程序无法直连的实际问题。"
+               "通过本次实训，我把课堂上的序列对齐、语音识别与检索问答落到了可运行、可交付的系统上，"
+               "也认识到工程交付比算法本身更考验细节：网络、性能、文档与可复现的测试同样决定项目能否被别人用起来。")
+    grade = "教师签名：\n\n（按优秀、良好、中等、及格、不及格评定）\n\n年     月     日"
+    vals = [summary, "\n\n\n\n", grade, "\n\n"]
+    for i in range(4):
+        c0, c1 = t.rows[i].cells
+        c0.text = ""
+        r = c0.paragraphs[0].add_run(labels[i]); set_font(r, SONG, 10.5, True)
+        c0.width = Cm(3.6); c1.width = Cm(11.2)
+        c1.text = ""
+        for j, line in enumerate(vals[i].split("\n")):
+            par = c1.paragraphs[0] if j == 0 else c1.add_paragraph()
+            par.paragraph_format.line_spacing = 1.5
+            r = par.add_run(line); set_font(r, SONG, 10.5)
+
+    path = os.path.join(OUT, "01-毕业大作业-诗诵小检.docx")
     doc.save(path)
     return path
 
