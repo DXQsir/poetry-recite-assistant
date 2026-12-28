@@ -1,8 +1,7 @@
-import json, os, subprocess, urllib.request, time
+import hashlib, json, os, re, subprocess, urllib.request, time
 
 REPO = "DXQsir/poetry-recite-assistant"
 RID = 499399145
-OLD_ASSET = 956763335
 NAME = "shisong-xiaojian-materials-20261228.zip"
 FILE = r"D:\毕设-背诵助手\release\诗诵小检-结题材料-20261228.zip"
 
@@ -13,17 +12,23 @@ out = subprocess.run(
 token = [l.split("=", 1)[1].strip() for l in out.splitlines() if l.startswith("password=")][0]
 H = {"Authorization": "token " + token, "User-Agent": "doubao", "Accept": "application/vnd.github+json"}
 
-# 1) delete old asset
-req = urllib.request.Request(
-    "https://api.github.com/repos/%s/releases/assets/%d" % (REPO, OLD_ASSET), headers=H, method="DELETE")
-try:
-    print("delete:", urllib.request.urlopen(req, timeout=40).status)
-except Exception as e:
-    print("delete err:", e)
+raw = open(FILE, "rb").read()
+sha = hashlib.sha256(raw).hexdigest()
+print("sha:", sha, "size:", len(raw))
 
-# 2) upload new asset
-size = os.path.getsize(FILE)
-print("size:", size, "%.2f MB" % (size / 1024 / 1024))
+# 1) 删掉同名旧附件
+rel = json.load(urllib.request.urlopen(urllib.request.Request(
+    "https://api.github.com/repos/%s/releases/%d" % (REPO, RID), headers=H), timeout=40))
+for a in rel["assets"]:
+    if a["name"] == NAME:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/%s/releases/assets/%d" % (REPO, a["id"]), headers=H, method="DELETE")
+        try:
+            print("delete", a["id"], urllib.request.urlopen(req, timeout=40).status)
+        except Exception as e:
+            print("delete err", e)
+
+# 2) 上传
 url = "https://uploads.github.com/repos/%s/releases/%d/assets?name=%s" % (REPO, RID, NAME)
 ok = False
 for i in range(1, 9):
@@ -33,31 +38,31 @@ for i in range(1, 9):
         "-H", "Content-Type: application/zip",
         "-H", "User-Agent: doubao",
         "--data-binary", "@" + FILE,
-        "--max-time", "900",
-        url], capture_output=True, text=True)
+        "--max-time", "900", url], capture_output=True, text=True)
     try:
         j = json.loads(r.stdout)
     except Exception:
         j = {}
-    if j.get("state") in ("uploaded", "starter") and j.get("id"):
-        print("uploaded id:", j["id"], "size:", j.get("size"))
+    if j.get("id") and j.get("state") in ("uploaded", "starter"):
+        print("uploaded", j["id"], j["size"])
         ok = True
         break
-    print("try %d failed:" % i, r.stderr.strip()[:160], r.stdout[:160])
+    print("try %d:" % i, r.stderr.strip()[:120], r.stdout[:120])
     time.sleep(6)
 if not ok:
     raise SystemExit("upload failed")
 
-# 3) patch body
-req = urllib.request.Request("https://api.github.com/repos/%s/releases/%d" % (REPO, RID), headers=H)
-old = json.load(urllib.request.urlopen(req, timeout=40))["body"]
-new = old.replace("问答准确率 0.992", "问答 500 条准确率 1.0")
-if "材料 SHA256" not in new:
-    new = new.replace(
-        "以及错误样本集与问答对话集。\n",
-        "以及错误样本集与问答对话集。\n材料 SHA256：`f172dda5016e7738816f6043e9901cfdd58808bf77e1b5c7eac98ef6cded9a1e`\n", 1)
+# 3) 正文：同步材料 SHA 与描述
+old = json.load(urllib.request.urlopen(urllib.request.Request(
+    "https://api.github.com/repos/%s/releases/%d" % (REPO, RID), headers=H), timeout=40))["body"]
+new = re.sub(r"(材料 SHA256：`)[0-9a-f]{64}(`)", r"\g<1>%s\g<2>" % sha, old)
+desc = ("`shisong-xiaojian-materials-20261228.zip`（%.1f MB）—— **结题材料**（按学院《毕业综合实训文档模板》排版）："
+        "封面 / 任务书 / 工作记录表 / 正文（题目四号加粗、正文小四宋体 1.5 倍行距、页脚「共 X 页 第 Y 页」）/ 自我总结与教师评语；"
+        "另含答辩 PPT 21 页、答辩讲稿、分工贡献说明、数据集说明、测试与指标报告、部署说明、任务书对照清单、运行截图 21 张与离线模型清单。"
+        % (len(raw) / 1048576))
+new = re.sub(r"`shisong-xiaojian-materials-20261228\.zip`（[^）]*）—— \*\*结题材料\*\*：[^\n]*\n", desc + "\n", new)
 data = json.dumps({"body": new}).encode("utf-8")
-req2 = urllib.request.Request(
-    "https://api.github.com/repos/%s/releases/%d" % (REPO, RID), data=data, headers=H, method="PATCH")
-res = json.load(urllib.request.urlopen(req2, timeout=60))
+res = json.load(urllib.request.urlopen(urllib.request.Request(
+    "https://api.github.com/repos/%s/releases/%d" % (REPO, RID), data=data, headers=H, method="PATCH"), timeout=60))
 print("patched:", res["body"] != old, "assets:", [(a["name"], a["size"]) for a in res["assets"]])
+print("sha_in_body:", sha in res["body"])
